@@ -4,7 +4,13 @@ name: Release
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*', 'V*']   # phone keyboards often capitalise the first letter
+  # Build again for a release/tag that already exists (e.g. if the automatic run did not start)
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag of the release, e.g. v1.0.2'
+        required: true
 permissions:
   contents: write
 concurrency:
@@ -16,26 +22,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Version
         id: ver
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "branch" ]; then
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "branch" ]; then
+            # merge into main: version from gradle.properties; nothing to do when that release already has its APK
             VER=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
             TAG="v$VER"
             if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'latest.json'; then
               echo "Release $TAG already published - nothing to do"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
             fi
             echo "AUTO=true" >> "$GITHUB_ENV"
-          else
-            TAG="$TAG"; VER="${TAG#v}"
           fi
+          # tag pushed by hand (was empty before: TAG="$TAG") or manual re-run
+          [ -z "$TAG" ] && TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"; VER="${VER#V}"
           echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "VER=$VER" >> "$GITHUB_ENV"
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "Building $TAG"
-      - uses: actions/setup-java@v6
+      - if: steps.ver.outputs.skip != 'true'
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
       - if: steps.ver.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v6
