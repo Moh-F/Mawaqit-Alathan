@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+- Shared dashboard of all apps: anonymous usage statistics (switchable in Settings → System), developer messages, forced update, device block
+- Releases are published automatically after every merge that raises VERSION_NAME
+
 ## 1.0.0
 - Custom-drawn prayer times screen for Google TV / Fire TV (Fire OS 6+, Android 7.0+)
 - Times from your mosque page on mawaqit.net, calculated times (Aladhan) as fallback, offline cache

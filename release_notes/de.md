@@ -1,1 +1,2 @@
-Erste Version: vollständig anpassbare Gebetszeiten-Ansicht, In-App-Updates, Handy-Steuerung.
+- Anonyme Nutzungsstatistik (abschaltbar unter Einstellungen → System)
+- Nachrichten vom Entwickler und Pflicht-Update bei Bedarf
