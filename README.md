@@ -19,7 +19,7 @@ Open in Android Studio (it creates the Gradle wrapper), or `gradle assembleDebug
 ## Release and updates (one-time setup)
 1. On your PC: `scripts/create_keystore.sh Mawaqit-Alathan` (Windows: `scripts/create_keystore.ps1 -App Mawaqit-Alathan`). It makes the key and an encrypted backup. **Keep the backup in two places. If the key is lost, installed copies can never be updated.**
 2. GitHub → Settings → Secrets → Actions: `KEYSTORE_B64` (content of the `.b64` file), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
-3. Tag a release: `git tag v1.0.0 && git push --tags`. CI builds the signed APK + `latest.json` and creates a **draft** release; publish it.
+3. Raise `VERSION_NAME` in `gradle.properties` (and `release_notes/*.md`) and merge into `main`: CI builds the signed APK + `latest.json` and publishes release `vX.Y.Z` automatically. A hand-pushed tag (`git tag v1.0.0 && git push --tags`) still works and creates a draft.
 4. The app checks `releases/latest/download/latest.json` at start and offers the update. It installs over the old version, data kept (needs "install unknown apps" allowed once).
 
 The repository must be public for the updater to read releases without a token.

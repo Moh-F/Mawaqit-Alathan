@@ -1,1 +1,2 @@
-First release: fully customizable prayer-times screen, in-app updates, phone control.
+- Anonymous usage statistics (switch off in Settings → System)
+- Developer messages and forced update when needed
