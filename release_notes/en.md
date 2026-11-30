@@ -1,2 +1,2 @@
-- Anonymous usage statistics (switch off in Settings → System)
-- Developer messages and forced update when needed
+- Error reports reach the developer dashboard (no personal data) so problems get fixed quickly
+- Feature switches from the dashboard

@@ -4,12 +4,19 @@ package com.mohdev.alathan.core
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mohdev.alathan.BuildConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,8 +25,10 @@ import java.util.UUID
 /**
  * Anonymous usage statistics + remote control from the shared dashboard of all apps (Cloudflare, see the FA-IPTV
  * repository, folder dashboard/). Sends at start and every 12 h: random id, version, device type/model, Android
- * version, language. Nothing else. Off with the setting "stats". The answer can carry a message from the developer,
- * a minimum version (forced update) or a block of this device.
+ * version, language, number of errors. Off with the setting "stats". The answer can carry a message from the developer,
+ * a minimum version (forced update), feature switches or a block of this device.
+ * Errors (message, stack trace, the last log lines before it, all redacted by [Redact]) are sent to /v1/report about a
+ * minute after they happen, or with the next ping after a crash, so the developer can see and fix them.
  */
 object Stats {
     private const val URL_BASE = "https://apps-dashboard.moh-online83.workers.dev"
@@ -29,7 +38,12 @@ object Stats {
     var warn by mutableStateOf(false)
     var minBuild by mutableStateOf(0)
     var blocked by mutableStateOf(false)
+    /** feature switches from the dashboard (unknown = on) */
+    var flags by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    fun flag(name: String) = flags[name] ?: true
     private var messageId = ""
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var reportJob: Job? = null
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("stats", Context.MODE_PRIVATE)
 
@@ -38,26 +52,57 @@ object Stats {
         return p.getString("id", null) ?: UUID.randomUUID().toString().replace("-", "").also { p.edit().putString("id", it).apply() }
     }
 
+    private fun device(ctx: Context): JSONObject {
+        val ui = ctx.resources.configuration
+        val tv = (ui.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+        return JSONObject()
+            .put("app", APP).put("id", id(ctx))
+            .put("ver", BuildConfig.VERSION_NAME).put("build", BuildConfig.VERSION_CODE)
+            .put("kind", if (tv) "tv" else if (ui.smallestScreenWidthDp >= 600) "tablet" else "phone")
+            .put("model", "${Build.MANUFACTURER} ${Build.MODEL}".take(60)).put("android", Build.VERSION.RELEASE)
+    }
+
+    /** POST [body] to [path]; returns the answer, or null if the server did not answer 200 */
+    private fun post(path: String, body: JSONObject): String? {
+        val c = URL(URL_BASE + path).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8000; c.readTimeout = 8000; c.doOutput = true; c.requestMethod = "POST"
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (c.responseCode != 200) return null
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    /** sends the error reports waiting on the device (kept until the dashboard accepted them) */
+    fun sendReports(ctx: Context) {
+        if (!Settings.bool("stats")) return
+        val pending = AppLog.pendingReports()
+        if (pending.isEmpty()) return
+        val arr = JSONArray()
+        pending.forEach { runCatching { arr.put(JSONObject(it)) } }
+        runCatching { if (post("/v1/report", device(ctx).put("reports", arr)) != null) AppLog.dropReports(pending) }
+            .onFailure { Log.i("Alathan/stats", "report failed: ${it.message}") }
+    }
+
+    /** errors are collected for a minute (one request for a burst of errors), then sent */
+    @Synchronized fun reportSoon(ctx: Context) {
+        if (reportJob?.isActive == true) return
+        val app = ctx.applicationContext
+        reportJob = scope.launch { delay(60_000); sendReports(app) }
+    }
+
     suspend fun ping(ctx: Context, lang: String) = withContext(Dispatchers.IO) {
         if (!Settings.bool("stats")) return@withContext
         runCatching {
-            val ui = ctx.resources.configuration
-            val tv = (ui.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
-            val body = JSONObject()
-                .put("app", APP).put("id", id(ctx))
-                .put("ver", BuildConfig.VERSION_NAME).put("build", BuildConfig.VERSION_CODE)
-                .put("kind", if (tv) "tv" else if (ui.smallestScreenWidthDp >= 600) "tablet" else "phone")
-                .put("model", "${Build.MANUFACTURER} ${Build.MODEL}".take(60)).put("android", Build.VERSION.RELEASE)
-                .put("lang", lang)
-            val c = URL("$URL_BASE/v1/ping").openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 8000; c.readTimeout = 8000; c.doOutput = true; c.requestMethod = "POST"
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
-                if (c.responseCode != 200) return@runCatching
-                val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            val body = device(ctx).put("lang", lang).put("errors", AppLog.errorCount)
+            val answer = post("/v1/ping", body) ?: return@runCatching
+            AppLog.errorCount = 0
+            run {
+                val o = JSONObject(answer)
                 minBuild = o.optInt("minBuild")
                 blocked = o.optBoolean("blocked")
+                flags = o.optJSONObject("flags")?.let { f -> f.keys().asSequence().associateWith { f.optBoolean(it, true) } } ?: emptyMap()
                 o.optJSONObject("message")?.let { m ->
                     val id = m.optString("id")
                     if (id.isNotBlank() && id != prefs(ctx).getString("seen", "")) {
@@ -66,8 +111,9 @@ object Stats {
                         if (text != null) { messageId = id; warn = m.optString("level") == "warn"; message = text }
                     }
                 }
-            } finally { c.disconnect() }
-        }.onFailure { AppLog.w("stats", "ping failed: ${it.message}") }
+            }
+        }.onFailure { AppLog.i("stats", "ping failed: ${it.message}") }
+        sendReports(ctx)
     }
 
     fun seen(ctx: Context) { prefs(ctx).edit().putString("seen", messageId).apply(); message = null }

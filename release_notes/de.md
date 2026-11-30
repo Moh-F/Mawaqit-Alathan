@@ -1,2 +1,2 @@
-- Anonyme Nutzungsstatistik (abschaltbar unter Einstellungen → System)
-- Nachrichten vom Entwickler und Pflicht-Update bei Bedarf
+- Fehlerberichte gehen an das Entwickler-Dashboard (keine persönlichen Daten), damit Probleme schnell behoben werden
+- Funktionsschalter über das Dashboard
