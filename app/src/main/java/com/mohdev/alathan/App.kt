@@ -4,6 +4,7 @@ package com.mohdev.alathan
 import android.app.Application
 import com.mohdev.alathan.core.AppLog
 import com.mohdev.alathan.core.Settings
+import com.mohdev.alathan.core.Stats
 
 class App : Application() {
     override fun onCreate() {
@@ -11,5 +12,6 @@ class App : Application() {
         AppLog.init(this)
         Settings.init(this)
         Settings.syncFromSystem()
+        AppLog.onError = { Stats.reportSoon(this) }
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+- Error reports to the shared dashboard (message, stack trace, last log lines, all redacted), so problems can be seen and fixed quickly
+- Feature switches from the dashboard
+
 ## 1.0.2
 - Shared dashboard of all apps: anonymous usage statistics (switchable in Settings → System), developer messages, forced update, device block
 - Releases are published automatically after every merge that raises VERSION_NAME
