@@ -90,6 +90,7 @@ object Schema {
         FChoice("updateMode", gSystem, Tri("نمط التحديث", "Update mode", "Update-Modus"), "prompt",
             listOf("prompt" to Tri("اسألني", "Ask me", "Nachfragen"), "auto" to Tri("نزّل تلقائياً ثم اسأل", "Auto-download, then ask", "Auto-Download, dann fragen"))),
         FBool("lanServer", gSystem, Tri("التحكم من الهاتف وسجل الأخطاء (الشبكة المحلية)", "Phone control & log viewer (LAN)", "Handy-Steuerung & Log (LAN)"), false),
+        FBool("stats", gSystem, Tri("إحصاءات استخدام مجهولة (عدد المستخدمين والنسخ والأجهزة فقط)", "Anonymous usage statistics (users, versions, devices only)", "Anonyme Nutzungsstatistik (nur Nutzer, Versionen, Geräte)"), true),
     )
 
     private val byKey = fields.associateBy { it.key }
