@@ -15,6 +15,8 @@ import java.util.Locale
 object PrayerRepository {
     private const val UA = "Mozilla/5.0 (Linux; Android 9; AFTMM) AppleWebKit/537.36 Chrome/110 Safari/537.36 MawaqitAlathan"
     private fun dateKey(cal: Calendar): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    fun today(): String = dateKey(Calendar.getInstance())
+    fun tomorrow(): String = dateKey((Calendar.getInstance().clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) })
 
     fun loadCache(ctx: Context, date: String, mosqueUrl: String): DayTimes? = runCatching {
         require(validMosqueUrl(mosqueUrl))
