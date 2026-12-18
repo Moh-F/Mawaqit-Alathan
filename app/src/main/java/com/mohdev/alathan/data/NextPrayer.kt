@@ -15,10 +15,11 @@ object NextPrayer {
     /** Never approximates tomorrow using today's times. */
     fun compute(today: List<Prayer>, tomorrow: List<Prayer>?, now: Long): NextInfo? {
         for ((i, p) in today.withIndex()) {
+            if (p.id == "sunrise") continue
             val t = atTime(now, p.time, 0)
             if (t > now) return NextInfo(i, t, false)
         }
-        val firstTomorrow = tomorrow?.firstOrNull() ?: return null
-        return NextInfo(0, atTime(now, firstTomorrow.time, 1), true)
+        val firstTomorrow = tomorrow?.withIndex()?.firstOrNull { it.value.id != "sunrise" } ?: return null
+        return NextInfo(firstTomorrow.index, atTime(now, firstTomorrow.value.time, 1), true)
     }
 }
