@@ -25,7 +25,7 @@ data class DayTimes(
                 val p = arr.getJSONObject(it)
                 Prayer(p.getString("id"), p.getString("time"), if (p.isNull("iqama")) null else p.getString("iqama"))
             }
-            require(list.map { it.id } == PRAYER_IDS) { "Invalid prayer list" }
+            require(list.map { it.id } == PRAYER_IDS || list.map { it.id } == PRAYER_IDS.filterNot { id -> id == "sunrise" }) { "Invalid prayer list" }
             return DayTimes(o.getString("date"), list, "mawaqit",
                 if (o.isNull("mosque")) null else o.getString("mosque"),
                 if (o.isNull("jumua")) null else o.getString("jumua"),
