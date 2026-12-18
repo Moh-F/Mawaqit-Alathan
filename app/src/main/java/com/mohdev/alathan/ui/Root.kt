@@ -87,14 +87,21 @@ fun Splash(onDone: () -> Unit) {
     LaunchedEffect(Unit) {
         val started = System.currentTimeMillis()
         val steps = listOf(
-            Step(Names.loadingStep) { AppState.day = PrayerRepository.loadCache(ctx) },
+            Step(Names.loadingStep) {
+                val mosque = Settings.str("mosqueUrl").trim()
+                AppState.day = PrayerRepository.loadCache(ctx, PrayerRepository.today(), mosque)
+                AppState.tomorrow = PrayerRepository.loadCache(ctx, PrayerRepository.tomorrow(), mosque)
+            },
             Step(Names.updateStep) {
                 if (Settings.bool("checkUpdates")) {
                     withTimeoutOrNull(3500) { Updater.check(ctx) }?.let { AppState.update = it }
                 }
             },
             Step(Names.timesStep) {
-                withTimeoutOrNull(12_000) { PrayerRepository.load(ctx) }?.let { AppState.day = it }
+                withTimeoutOrNull(12_000) { PrayerRepository.loadPair(ctx) }?.let {
+                    AppState.day = it.first
+                    AppState.tomorrow = it.second
+                }
             },
         )
         steps.forEachIndexed { i, s ->
@@ -141,7 +148,7 @@ fun AppContent() {
         while (true) {
             delay(60_000)
             val d = AppState.day
-            if (d == null || d.date != PrayerRepository.today() || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
+            if (d == null || d.date != PrayerRepository.today() || AppState.tomorrow?.date != PrayerRepository.tomorrow() || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
                 AppState.refreshTimes(ctx)
             }
         }
