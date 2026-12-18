@@ -35,9 +35,6 @@ object Schema {
     val fields: List<Field> = listOf(
         // Content
         FText("mosqueUrl", gContent, Tri("رابط المسجد على mawaqit.net", "Mosque page on mawaqit.net", "Moschee-Seite auf mawaqit.net"), ""),
-        FText("city", gContent, Tri("المدينة (احتياطي)", "City (fallback)", "Stadt (Fallback)"), "Saarbrücken"),
-        FText("country", gContent, Tri("الدولة (احتياطي)", "Country (fallback)", "Land (Fallback)"), "Germany"),
-        FInt("method", gContent, Tri("طريقة الحساب (احتياطي)", "Calculation method (fallback)", "Berechnungsmethode (Fallback)"), 3, 0, 23),
         FBool("showSeconds", gContent, Tri("إظهار الثواني", "Show seconds", "Sekunden anzeigen"), true),
         FBool("showHijri", gContent, Tri("إظهار التاريخ الهجري", "Show Hijri date", "Hidschri-Datum anzeigen"), true),
         FBool("showSunrise", gContent, Tri("إظهار الشروق", "Show sunrise", "Sonnenaufgang anzeigen"), true),
