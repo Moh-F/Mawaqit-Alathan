@@ -148,7 +148,7 @@ fun AppContent() {
         while (true) {
             delay(60_000)
             val d = AppState.day
-            if (d == null || d.date != PrayerRepository.today() || AppState.tomorrow?.date != PrayerRepository.tomorrow() || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
+            if (d == null || d.date != PrayerRepository.today() || AppState.tomorrow?.date?.let { it != PrayerRepository.tomorrow() } == true || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
                 AppState.refreshTimes(ctx)
             }
         }
