@@ -166,7 +166,7 @@ private fun PrayerArea(list: List<Prayer>, nextIdx: Int, tomorrow: Boolean, lang
     val gap = Settings.int("cardGap").dp
     val ch = Settings.int("cardHeight")
     fun stateOf(i: Int) = when {
-        tomorrow -> if (p.id == "fajr") CardState.NEXT else CardState.PASSED
+        tomorrow -> if (list[i].id == "fajr") CardState.NEXT else CardState.PASSED
         nextIdx < 0 -> CardState.PASSED
         i < nextIdx -> CardState.PASSED
         i == nextIdx -> CardState.NEXT
