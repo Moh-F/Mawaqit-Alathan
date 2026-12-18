@@ -52,7 +52,7 @@ class PrayerParserTest {
 
     @Test fun missingDateRowOrCalendarReturnsNull() {
         assertNull(PrayerParser.fromMawaqit("<html></html>", day(), "2026-01-26", 0L, mosqueUrl))
-        val noTomorrow = html().replace("\"27\":[\"05:31\",\"07:39\",\"12:45\",\"15:51\",\"18:21\",\"20:01\"],", "")
+        val noTomorrow = html().replace("\"27\":[\"05:31\",\"07:39\",\"12:45\",\"15:51\",\"18:21\",\"20:01\"]", "")
         assertNull(PrayerParser.fromMawaqit(noTomorrow, day(date = 27), "2026-01-27", 0L, mosqueUrl))
     }
 
