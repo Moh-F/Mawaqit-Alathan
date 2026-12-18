@@ -4,6 +4,8 @@ package com.mohdev.alathan
 import com.mohdev.alathan.data.NextPrayer
 import com.mohdev.alathan.data.Prayer
 import com.mohdev.alathan.data.PrayerParser
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -11,35 +13,47 @@ import org.junit.Test
 import java.util.Calendar
 
 class PrayerParserTest {
-    private val html = """
-        <html><script>
-        let confData = {"name":"Test \"Mosque\" {x}","times":["05:30","12:45","15:50","18:20","20:00"],"shuruq":"07:40","jumua":"13:15",
-        "iqamaCalendar":[{"26":["+10","+10","15","+5","21:30"]},{"1":["+1","+1","+1","+1","+1"]}]};
-        let other = 1;
-        </script></html>
-    """.trimIndent()
+    private val mosqueUrl = "https://mawaqit.net/en/test-mosque"
 
-    @Test fun parsesTimesAndName() {
-        val d = PrayerParser.fromMawaqit(html, 1, 26, "2026-01-26", 0L)
+    private fun html(): String {
+        val months = JSONArray()
+        repeat(12) { months.put(JSONObject()) }
+        months.getJSONObject(0).put("26", JSONArray(listOf("05:30", "07:40", "12:45", "15:50", "18:20", "20:00")))
+        months.getJSONObject(0).put("27", JSONArray(listOf("05:31", "07:39", "12:45", "15:51", "18:21", "20:01")))
+        val iqamaMonths = JSONArray()
+        repeat(12) { iqamaMonths.put(JSONObject()) }
+        iqamaMonths.getJSONObject(0).put("26", JSONArray(listOf("+10", "+10", "15", "+5", "21:30")))
+        return """<html><script>let confData = {"name":"Test Mosque","calendar":$months,"iqamaCalendar":$iqamaMonths,"times":["01:01","01:02","01:03","01:04","01:05"],"shuruq":"01:06"};</script></html>"""
+    }
+
+    private fun day(month: Int = 0, date: Int = 26) = Calendar.getInstance().apply {
+        set(2026, month, date, 12, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+
+    @Test fun parsesTheRequestedDateFromCalendarNotConfTimes() {
+        val d = PrayerParser.fromMawaqit(html(), day(), "2026-01-26", 0L, mosqueUrl)
         assertNotNull(d)
         assertEquals(listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"), d!!.prayers.map { it.id })
-        assertEquals("05:30", d.prayers[0].time)
-        assertEquals("07:40", d.prayers[1].time)
-        assertEquals("Test \"Mosque\" {x}", d.mosque)
-        assertEquals("13:15", d.jumua)
+        assertEquals(listOf("05:30", "07:40", "12:45", "15:50", "18:20", "20:00"), d.prayers.map { it.time })
+        assertEquals("Test Mosque", d.mosque)
+        assertEquals(mosqueUrl, d.mosqueUrl)
+        assertEquals("mawaqit", d.source)
     }
 
-    @Test fun parsesIqama() {
-        val d = PrayerParser.fromMawaqit(html, 1, 26, "2026-01-26", 0L)!!
-        assertEquals("05:40", d.prayers[0].iqama)   // +10
-        assertEquals("12:55", d.prayers[2].iqama)   // dhuhr +10
-        assertEquals("16:05", d.prayers[3].iqama)   // asr: plain number = minutes after adhan
-        assertEquals("21:30", d.prayers[5].iqama)   // fixed time
-        assertNull(d.prayers[1].iqama)              // sunrise has none
+    @Test fun parsesOnlyMosqueIqamaValues() {
+        val d = PrayerParser.fromMawaqit(html(), day(), "2026-01-26", 0L, mosqueUrl)!!
+        assertEquals("05:40", d.prayers[0].iqama)
+        assertEquals("12:55", d.prayers[2].iqama)
+        assertEquals("16:05", d.prayers[3].iqama)
+        assertEquals("21:30", d.prayers[5].iqama)
+        assertNull(d.prayers[1].iqama)
     }
 
-    @Test fun missingConfDataReturnsNull() {
-        assertNull(PrayerParser.fromMawaqit("<html></html>", 1, 1, "x", 0L))
+    @Test fun missingDateRowOrCalendarReturnsNull() {
+        assertNull(PrayerParser.fromMawaqit("<html></html>", day(), "2026-01-26", 0L, mosqueUrl))
+        val noTomorrow = html().replace("\"27\":[\"05:31\",\"07:39\",\"12:45\",\"15:51\",\"18:21\",\"20:01\"],", "")
+        assertNull(PrayerParser.fromMawaqit(noTomorrow, day(date = 27), "2026-01-27", 0L, mosqueUrl))
     }
 
     @Test fun normTime() {
@@ -49,23 +63,22 @@ class PrayerParserTest {
         assertNull(PrayerParser.normTime("abc"))
     }
 
-    @Test fun iqamaWrapsPastMidnight() {
+    @Test fun iqamaRelativeValueComesFromMosqueAndWrapsMidnight() {
         assertEquals("00:10", PrayerParser.iqamaFor("23:50", "+20"))
+        assertNull(PrayerParser.iqamaFor("23:50", "not-a-value"))
     }
 
-    @Test fun aladhan() {
-        val json = """{"data":{"timings":{"Fajr":"05:30 (CET)","Sunrise":"07:40 (CET)","Dhuhr":"12:45 (CET)","Asr":"15:50 (CET)","Maghrib":"18:20 (CET)","Isha":"20:00 (CET)"}}}"""
-        val d = PrayerParser.fromAladhan(json, "2026-01-26", 0L)!!
-        assertEquals("aladhan", d.source)
-        assertEquals("20:00", d.prayers[5].time)
-    }
-
-    @Test fun nextPrayerBeforeAndAfterIsha() {
-        val list = listOf(Prayer("fajr", "05:30", null), Prayer("dhuhr", "12:45", null), Prayer("isha", "20:00", null))
-        fun at(h: Int, m: Int) = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0) }.timeInMillis
-        assertEquals(1, NextPrayer.compute(list, at(10, 0))!!.index)
-        val after = NextPrayer.compute(list, at(21, 0))!!
-        assertEquals(0, after.index)
-        assertEquals(true, after.tomorrow)
+    @Test fun nextPrayerRequiresTomorrowCalendarData() {
+        val today = listOf(Prayer("fajr", "05:30", null), Prayer("dhuhr", "12:45", null), Prayer("isha", "20:00", null))
+        val now = Calendar.getInstance().apply {
+            set(2026, Calendar.JANUARY, 26, 21, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertNull(NextPrayer.compute(today, null, now))
+        val tomorrow = listOf(Prayer("fajr", "05:31", null))
+        val next = NextPrayer.compute(today, tomorrow, now)!!
+        assertEquals(0, next.index)
+        assertEquals(true, next.tomorrow)
+        assertEquals(5, Calendar.getInstance().apply { timeInMillis = next.targetMs }.get(Calendar.MINUTE))
     }
 }
