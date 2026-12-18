@@ -56,18 +56,22 @@ object PrayerParser {
         if (calendar.length() != 12) return null
         val month = calendar.optJSONObject(dateCal.get(Calendar.MONTH)) ?: return null
         val row = month.optJSONArray(dateCal.get(Calendar.DAY_OF_MONTH).toString()) ?: return null
-        if (row.length() != 6) return null
-        val six = (0 until 6).map { normTime(row.optString(it)) ?: return null }
-        val prayerTimes = listOf(six[0], six[2], six[3], six[4], six[5])
+        if (row.length() != 5 && row.length() != 6) return null
+        val rowTimes = (0 until row.length()).map { normTime(row.optString(it)) ?: return null }
+        val prayerTimes = if (rowTimes.size == 6) listOf(rowTimes[0], rowTimes[2], rowTimes[3], rowTimes[4], rowTimes[5]) else rowTimes
         val iqRow: JSONArray? = runCatching {
             conf.optJSONArray("iqamaCalendar")?.optJSONObject(dateCal.get(Calendar.MONTH))
                 ?.optJSONArray(dateCal.get(Calendar.DAY_OF_MONTH).toString())
         }.getOrNull()
         fun iqAt(index: Int): String? = iqRow?.optString(index)?.let { iqamaFor(prayerTimes[index], it) }
-        val prayers = listOf(
-            Prayer("fajr", six[0], iqAt(0)), Prayer("sunrise", six[1], null),
-            Prayer("dhuhr", six[2], iqAt(1)), Prayer("asr", six[3], iqAt(2)),
-            Prayer("maghrib", six[4], iqAt(3)), Prayer("isha", six[5], iqAt(4)))
+        val prayers = if (rowTimes.size == 6) listOf(
+            Prayer("fajr", rowTimes[0], iqAt(0)), Prayer("sunrise", rowTimes[1], null),
+            Prayer("dhuhr", rowTimes[2], iqAt(1)), Prayer("asr", rowTimes[3], iqAt(2)),
+            Prayer("maghrib", rowTimes[4], iqAt(3)), Prayer("isha", rowTimes[5], iqAt(4)))
+        else listOf(
+            Prayer("fajr", rowTimes[0], iqAt(0)), Prayer("dhuhr", rowTimes[1], iqAt(1)),
+            Prayer("asr", rowTimes[2], iqAt(2)), Prayer("maghrib", rowTimes[3], iqAt(3)),
+            Prayer("isha", rowTimes[4], iqAt(4)))
         val name = conf.optString("name", "").ifBlank { conf.optString("label", "") }.ifBlank { null }
         val jumua = normTime(conf.optString("jumua", ""))
         return DayTimes(date, prayers, "mawaqit", name, jumua, now, mosqueUrl)
