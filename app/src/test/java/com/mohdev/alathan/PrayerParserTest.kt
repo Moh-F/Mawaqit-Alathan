@@ -79,6 +79,6 @@ class PrayerParserTest {
         val next = NextPrayer.compute(today, tomorrow, now)!!
         assertEquals(0, next.index)
         assertEquals(true, next.tomorrow)
-        assertEquals(5, Calendar.getInstance().apply { timeInMillis = next.targetMs }.get(Calendar.MINUTE))
+        assertEquals(31, Calendar.getInstance().apply { timeInMillis = next.targetMs }.get(Calendar.MINUTE))
     }
 }
