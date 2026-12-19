@@ -259,6 +259,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
         secs >= 60 -> ceil(secs / 60.0).toInt().toString()
         else -> secs.toString()
     }
+    val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     val ringUnit = when {
         secs >= 3600 -> Names.hour.get(lang)
         secs >= 60 -> Names.minute.get(lang)
@@ -273,7 +274,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
     ) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
-            Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = FontWeight.Bold)
+            Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = textWeight)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
