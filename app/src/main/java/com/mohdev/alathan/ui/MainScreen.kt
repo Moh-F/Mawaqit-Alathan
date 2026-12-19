@@ -215,12 +215,14 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
     }
     val size = if (compact) Settings.int("clockSize").coerceIn(30, 82) else Settings.int("clockSize").coerceIn(30, 190)
     val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    val horizontal = when (Settings.str("headerAlign")) { "start" -> Alignment.Start; "end" -> Alignment.End; else -> Alignment.CenterHorizontally }
+    val textAlign = when (Settings.str("headerAlign")) { "start" -> TextAlign.Start; "end" -> TextAlign.End; else -> TextAlign.Center }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = horizontal) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = textAlign, modifier = Modifier.fillMaxWidth())
         }
         if (Settings.bool("showHijri")) {
-            hijriLine(now, lang, arabic)?.let { Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = TextAlign.Center) }
+            hijriLine(now, lang, arabic)?.let { Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = textAlign, modifier = Modifier.fillMaxWidth()) }
         }
     }
 }
