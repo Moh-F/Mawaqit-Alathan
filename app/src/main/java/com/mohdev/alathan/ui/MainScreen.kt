@@ -95,11 +95,11 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         }
         InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
     }
-    Spacer(Modifier.weight(.25f))
+    Spacer(Modifier.height(24.dp))
     ClockBlock(now, lang, arabic, h24, false)
     Spacer(Modifier.height(18.dp))
     if (next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.width(760.dp))
-    Spacer(Modifier.weight(.35f))
+    Spacer(Modifier.height(28.dp))
     PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, false)
     if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
 }
