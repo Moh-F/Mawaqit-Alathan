@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
 package com.mohdev.alathan.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +69,7 @@ fun MainScreen() {
     val shift = if (Settings.bool("burnIn")) (((now / 60_000) % 5).toInt() - 2) * 2 else 0
 
     BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
+        StarField(Modifier.fillMaxSize())
         val compact = maxWidth < 700.dp || maxHeight > maxWidth
         Column(
             Modifier.fillMaxSize().padding(if (compact) 16.dp else Settings.int("screenPad").dp)
@@ -82,6 +86,34 @@ fun MainScreen() {
                 WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
             }
         }
+        if (!AppState.settingsOpen) {
+            IconButton(onClick = { AppState.settingsOpen = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                Text("⚙", color = Gold, fontSize = 24.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarField(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0x224A79B8), Color.Transparent), center = Offset(w * .78f, h * .12f), radius = w * .42f),
+            radius = w * .42f,
+            center = Offset(w * .78f, h * .12f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0x1C397D91), Color.Transparent), center = Offset(w * .18f, h * .74f), radius = w * .36f),
+            radius = w * .36f,
+            center = Offset(w * .18f, h * .74f),
+        )
+        repeat(70) { i ->
+            val x = ((i * 137.5f) % 100f) / 100f * w
+            val y = ((i * 61.8f + (i % 7) * 9f) % 62f) / 100f * h
+            drawCircle(Color.White.copy(alpha = if (i % 3 == 0) .28f else .14f), if (i % 5 == 0) 1.8f else 1.0f, Offset(x, y))
+        }
     }
 }
 
@@ -97,7 +129,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
     }
     Spacer(Modifier.height(24.dp))
     ClockBlock(now, lang, arabic, h24, false)
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 80).dp))
     if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.width(760.dp))
     Spacer(Modifier.height(28.dp))
     PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, false)
@@ -111,6 +143,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         ClockBlock(now, lang, arabic, h24, true)
+        Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             InfoPill(Names.sunrise.get(lang), today.firstOrNull { it.id == "sunrise" }?.time?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
             InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
@@ -135,9 +168,10 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
         Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, minute, second, suffix), arabic)
     }
     val size = if (compact) Settings.int("clockSize").coerceIn(42, 82) else Settings.int("clockSize").coerceIn(80, 190)
+    val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
         if (Settings.bool("showHijri")) {
             hijriLine(now, lang, arabic)?.let { Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = TextAlign.Center) }
