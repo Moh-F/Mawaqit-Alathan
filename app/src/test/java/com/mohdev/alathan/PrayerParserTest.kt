@@ -56,6 +56,13 @@ class PrayerParserTest {
         assertNull(PrayerParser.fromMawaqit(noTomorrow, day(date = 27), "2026-01-27", 0L, mosqueUrl))
     }
 
+    @Test fun rejectsChronologicallyInvalidCalendarRows() {
+        val malformed = html().replace("15:50", "12:30")
+        assertNull(PrayerParser.fromMawaqit(malformed, day(), "2026-01-26", 0L, mosqueUrl))
+        val badSunrise = html().replace("07:40", "05:00")
+        assertNull(PrayerParser.fromMawaqit(badSunrise, day(), "2026-01-26", 0L, mosqueUrl))
+    }
+
     @Test fun normTime() {
         assertEquals("05:03", PrayerParser.normTime("5:03"))
         assertEquals("19:45", PrayerParser.normTime("19:45 (CET)"))
