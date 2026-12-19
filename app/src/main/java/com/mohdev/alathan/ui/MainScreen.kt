@@ -166,12 +166,12 @@ private fun StarField(modifier: Modifier = Modifier) {
 @Composable
 private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-        InfoPill(Names.sunrise.get(lang), today.firstOrNull { it.id == "sunrise" }?.time?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+        if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
         }
-        InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+        jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
     }
     Spacer(Modifier.height(24.dp))
     ClockBlock(now, lang, arabic, h24, false)
@@ -191,8 +191,8 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         ClockBlock(now, lang, arabic, h24, true)
         Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            InfoPill(Names.sunrise.get(lang), today.firstOrNull { it.id == "sunrise" }?.time?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
-            InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+            if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
+            jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
         }
         Spacer(Modifier.height(14.dp))
         if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth())
