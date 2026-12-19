@@ -1,6 +1,5 @@
 // Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
 package com.mohdev.alathan.data
-
 import android.content.Context
 import com.mohdev.alathan.core.AppLog
 import com.mohdev.alathan.core.Settings
@@ -9,27 +8,26 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 object PrayerRepository {
     private const val UA = "Mozilla/5.0 (Linux; Android 9; AFTMM) AppleWebKit/537.36 Chrome/110 Safari/537.36 MawaqitAlathan"
+    private fun dateKey(cal: Calendar): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    fun today(): String = dateKey(Calendar.getInstance())
+    fun tomorrow(): String = dateKey((Calendar.getInstance().clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) })
 
-    fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-
-    fun loadCache(ctx: Context): DayTimes? = runCatching {
-        val s = ctx.getSharedPreferences("prayer_cache", Context.MODE_PRIVATE).getString("day", null) ?: return null
-        DayTimes.fromJson(JSONObject(s))
+    fun loadCache(ctx: Context, date: String, mosqueUrl: String): DayTimes? = runCatching {
+        require(validMosqueUrl(mosqueUrl))
+        val s = ctx.getSharedPreferences("prayer_cache", Context.MODE_PRIVATE).getString("day_$date", null) ?: return null
+        DayTimes.fromJson(JSONObject(s)).takeIf { it.date == date && it.mosqueUrl == mosqueUrl && it.source == "mawaqit" }
     }.getOrNull()
 
     private fun saveCache(ctx: Context, d: DayTimes) {
-        ctx.getSharedPreferences("prayer_cache", Context.MODE_PRIVATE).edit().putString("day", d.toJson().toString()).apply()
+        ctx.getSharedPreferences("prayer_cache", Context.MODE_PRIVATE).edit()
+            .putString("day_${d.date}", d.toJson().toString()).apply()
     }
-
-    /** Only mawaqit.net mosque pages are accepted (no arbitrary hosts). */
     fun validMosqueUrl(u: String): Boolean = runCatching {
         val url = URL(u.trim())
         url.protocol == "https" && (url.host == "mawaqit.net" || url.host == "www.mawaqit.net")
@@ -37,8 +35,7 @@ object PrayerRepository {
 
     private fun httpGet(url: String, timeoutMs: Int = 10_000): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = timeoutMs
-        c.readTimeout = timeoutMs
+        c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
         c.setRequestProperty("User-Agent", UA)
         c.setRequestProperty("Accept-Language", "en,ar;q=0.8,de;q=0.6")
         try {
@@ -54,40 +51,33 @@ object PrayerRepository {
                 }
             }
             return buf.toString()
-        } finally {
-            c.disconnect()
-        }
+        } finally { c.disconnect() }
     }
 
-    /** Fetches today's times: mawaqit.net page first, calculated times (aladhan) as fallback, then cache. */
-    suspend fun load(ctx: Context): DayTimes? = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-        val date = today()
+    /** Reads only exact date rows in the configured mosque's Mawaqit calendar. */
+    suspend fun loadPair(ctx: Context): Pair<DayTimes?, DayTimes?> = withContext(Dispatchers.IO) {
         val mosque = Settings.str("mosqueUrl").trim()
-
-        if (mosque.isNotEmpty()) {
-            if (!validMosqueUrl(mosque)) {
-                AppLog.w("times", "Mosque URL rejected (must be https://mawaqit.net/...)")
-            } else runCatching {
-                val html = httpGet(mosque)
-                PrayerParser.fromMawaqit(html, cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), date, now)
-                    ?: throw IllegalStateException("confData not found in page")
-            }.onSuccess {
-                saveCache(ctx, it); AppLog.i("times", "Loaded from mawaqit.net"); return@withContext it
-            }.onFailure { AppLog.e("times", "mawaqit.net failed: ${it.message}", it) }
+        if (!validMosqueUrl(mosque)) {
+            AppLog.w("times", "A valid https://mawaqit.net mosque page is required")
+            return@withContext null to null
         }
-
+        val todayCal = Calendar.getInstance()
+        val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val todayDate = dateKey(todayCal)
+        val tomorrowDate = dateKey(tomorrowCal)
+        var today: DayTimes? = null
+        var tomorrow: DayTimes? = null
         runCatching {
-            val city = URLEncoder.encode(Settings.str("city"), "UTF-8")
-            val country = URLEncoder.encode(Settings.str("country"), "UTF-8")
-            val method = Settings.int("method")
-            val json = httpGet("https://api.aladhan.com/v1/timingsByCity?city=$city&country=$country&method=$method")
-            PrayerParser.fromAladhan(json, date, now) ?: throw IllegalStateException("bad aladhan response")
-        }.onSuccess {
-            saveCache(ctx, it); AppLog.i("times", "Loaded calculated times (aladhan)"); return@withContext it
-        }.onFailure { AppLog.e("times", "aladhan failed: ${it.message}", it) }
-
-        loadCache(ctx)?.copy(stale = true)
+            val html = httpGet(mosque)
+            today = PrayerParser.fromMawaqit(html, todayCal, todayDate, System.currentTimeMillis(), mosque)
+            tomorrow = PrayerParser.fromMawaqit(html, tomorrowCal, tomorrowDate, System.currentTimeMillis(), mosque)
+            if (today == null) throw IllegalStateException("Mawaqit calendar has no valid row for $todayDate")
+            saveCache(ctx, today!!)
+            if (tomorrow != null) saveCache(ctx, tomorrow!!)
+            AppLog.i("times", "Loaded dated calendar rows from Mawaqit")
+        }.onFailure { AppLog.e("times", "Mawaqit page failed: ${it.message}", it) }
+        if (today == null) today = loadCache(ctx, todayDate, mosque)?.copy(stale = true)
+        if (tomorrow == null) tomorrow = loadCache(ctx, tomorrowDate, mosque)?.copy(stale = true)
+        today to tomorrow
     }
 }

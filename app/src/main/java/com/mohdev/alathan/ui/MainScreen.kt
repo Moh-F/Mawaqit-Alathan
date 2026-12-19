@@ -78,7 +78,9 @@ fun MainScreen() {
 
     val day = AppState.day
     val shown: List<Prayer> = day?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" } ?: emptyList()
-    val next = NextPrayer.compute(shown, now)
+    val tomorrowShown: List<Prayer> = AppState.tomorrow?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" } ?: emptyList()
+    val next = NextPrayer.compute(shown, tomorrowShown.takeIf { AppState.tomorrow?.date != null }, now)
+    val displayList = if (next?.tomorrow == true) tomorrowShown else shown
 
     Box(Modifier.fillMaxSize().background(brush)) {
         Column(
@@ -87,9 +89,9 @@ fun MainScreen() {
             Header(now, lang, arabic, h24, textC, mutedC, weight)
             Spacer(Modifier.height(Settings.int("headerGap").dp))
 
-            if (day != null && next != null) {
-                if (Settings.bool("showCountdown")) {
-                    val name = Names.prayer[shown[next.index].id]?.get(lang) ?: ""
+            if (day != null) {
+                if (Settings.bool("showCountdown") && next != null) {
+                    val name = Names.prayer[displayList[next.index].id]?.get(lang) ?: ""
                     val secs = (next.targetMs - now) / 1000
                     val tm = if (next.tomorrow) " (${Names.tomorrow.get(lang)})" else ""
                     Text(
@@ -103,10 +105,10 @@ fun MainScreen() {
                     Spacer(Modifier.height(Settings.int("headerGap").dp))
                 }
                 Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PrayerArea(shown, next.index, next.tomorrow, lang, arabic, h24, weight)
+                    PrayerArea(displayList, next?.index ?: -1, next?.tomorrow == true, lang, arabic, h24, weight)
                 }
                 val sourceText = buildString {
-                    append(day.mosque ?: if (day.source == "aladhan") "Aladhan" else "Mawaqit")
+                    append(day.mosque ?: "Mawaqit")
                     if (day.stale) append(" · ").append(Names.stale.get(lang))
                 }
                 Text(sourceText, color = mutedC.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -164,7 +166,8 @@ private fun PrayerArea(list: List<Prayer>, nextIdx: Int, tomorrow: Boolean, lang
     val gap = Settings.int("cardGap").dp
     val ch = Settings.int("cardHeight")
     fun stateOf(i: Int) = when {
-        tomorrow -> if (i == 0) CardState.NEXT else CardState.PASSED
+        tomorrow -> if (list[i].id == "fajr") CardState.NEXT else CardState.PASSED
+        nextIdx < 0 -> CardState.PASSED
         i < nextIdx -> CardState.PASSED
         i == nextIdx -> CardState.NEXT
         else -> CardState.UPCOMING
