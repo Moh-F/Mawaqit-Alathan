@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 
 private enum class TileState { PAST, NEXT, FUTURE }
 private val Gold = Color(0xFFF4C95D)
@@ -204,18 +206,57 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
     val previous = if (tomorrow) today.lastOrNull { it.id != "sunrise" } else today.takeWhile { it.id != prayer.id }.lastOrNull { it.id != "sunrise" }
     val start = previous?.let { runCatching { NextPrayer.atTime(now, it.time, 0) }.getOrNull() }
     val duration = if (start != null && target > start) (target - start).toFloat() else 0f
-    val progress = if (duration > 0f) ((now - start!!).toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val elapsed = if (duration > 0f) ((now - start!!).toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val ringValue = if (duration > 0f) 1f - elapsed else 1f
+    val ringNumber = when {
+        secs >= 3600 -> "${secs / 3600}:${String.format(Locale.US, "%02d", (secs / 60) % 60)}"
+        secs >= 60 -> ceil(secs / 60.0).toInt().toString()
+        else -> secs.toString()
+    }
+    val ringUnit = when {
+        secs >= 3600 -> Names.hour.get(lang)
+        secs >= 60 -> Names.minute.get(lang)
+        else -> Names.second.get(lang)
+    }
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(12, 56).dp)
-    Column(modifier.clip(shape).background(Color(0x55000000)).border(1.dp, Gold.copy(alpha = .55f), shape).padding(horizontal = 22.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
-        Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(18, 48).sp, fontWeight = FontWeight.Bold)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(20, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Row(
+        modifier.clip(shape).background(Color(0x55000000)).border(1.dp, Gold.copy(alpha = .55f), shape)
+            .padding(horizontal = Settings.int("cardPad").coerceIn(12, 40).dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
+            Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = FontWeight.Bold)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(20, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { elapsed },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                color = Gold,
+                trackColor = Color.White.copy(alpha = .18f),
+            )
+            if (Settings.bool("showIqama") && prayer.iqama != null) {
+                Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(12, 30).sp, modifier = Modifier.padding(top = 6.dp))
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)), color = Gold, trackColor = Color.White.copy(alpha = .18f))
-        if (Settings.bool("showIqama") && prayer.iqama != null) {
-            Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(12, 30).sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.width(20.dp))
+        Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { ringValue },
+                modifier = Modifier.fillMaxSize(),
+                color = Gold,
+                trackColor = Color.White.copy(alpha = .16f),
+                strokeWidth = 6.dp,
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(ringNumber, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Text(ringUnit, color = Settings.color("mutedColor"), fontSize = 11.sp, maxLines = 1)
+            }
         }
     }
 }
