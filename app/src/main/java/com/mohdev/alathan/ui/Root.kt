@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -166,10 +167,11 @@ fun AppContent() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val settingsWidth = if (maxWidth < 700.dp) maxWidth else 460.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxSize()) { MainScreen() }
-            if (AppState.settingsOpen) SettingsPanel(Modifier.width(460.dp))
+            if (AppState.settingsOpen) SettingsPanel(Modifier.width(settingsWidth))
         }
         if (Settings.bool("showRibbon") || BuildConfig.DEBUG) {
             VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
