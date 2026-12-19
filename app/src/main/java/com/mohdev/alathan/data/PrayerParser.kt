@@ -1,37 +1,35 @@
 // Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
 package com.mohdev.alathan.data
-
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
-/** Pure parsing functions (unit tested, no Android dependencies). */
 object PrayerParser {
-
-    /** "5:3", "05:30", "5:30 (CEST)" -> "05:30"; null if not a time. */
     fun normTime(s: String?): String? {
-        val m = Regex("""(\d{1,2}):(\d{2})""").find(s ?: return null) ?: return null
+        val m = Regex("""([0-9]{1,2}):([0-9]{2})""").find(s ?: return null) ?: return null
         val h = m.groupValues[1].toInt()
         val mi = m.groupValues[2].toInt()
         if (h > 23 || mi > 59) return null
         return "%02d:%02d".format(h, mi)
     }
-
+    private fun minuteOf(hhmm: String): Int {
+        val (h, m) = hhmm.split(":").map { it.toInt() }
+        return h * 60 + m
+    }
     private fun addMinutes(hhmm: String, plus: Int): String {
         val (h, m) = hhmm.split(":").map { it.toInt() }
         val total = ((h * 60 + m + plus) % 1440 + 1440) % 1440
         return "%02d:%02d".format(total / 60, total % 60)
     }
-
-    /** Iqama value like "+10", "10" (minutes after the adhan) or "21:30" (fixed time). */
+    /** Relative iqama values are converted only when supplied by the mosque's iqama calendar. */
     fun iqamaFor(prayerTime: String, v: String?): String? {
         val t = v?.trim().orEmpty()
         if (t.isEmpty()) return null
         if (t.contains(":")) return normTime(t)
         val n = t.removePrefix("+").toIntOrNull() ?: return null
+        if (n !in 0..600) return null
         return addMinutes(prayerTime, n)
     }
-
-    /** Extracts the `confData = { ... }` object embedded in a mawaqit.net mosque page. */
     fun extractConfData(html: String): JSONObject? {
         val idx = html.indexOf("confData")
         if (idx < 0) return null
@@ -43,7 +41,7 @@ object PrayerParser {
         for (i in start until html.length) {
             val c = html[i]
             if (inStr) {
-                if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+                if (esc) esc = false else if (c.code == 92) esc = true else if (c == '"') inStr = false
             } else when (c) {
                 '"' -> inStr = true
                 '{' -> depth++
@@ -55,46 +53,33 @@ object PrayerParser {
         }
         return null
     }
-
-    fun fromMawaqit(html: String, month: Int, day: Int, date: String, now: Long): DayTimes? {
+    /** calendar[month-1][day] = [fajr, sunrise, dhuhr, asr, maghrib, isha]. */
+    fun fromMawaqit(html: String, dateCal: Calendar, date: String, now: Long, mosqueUrl: String): DayTimes? {
         val conf = extractConfData(html) ?: return null
-        val times = conf.optJSONArray("times") ?: return null
-        if (times.length() < 5) return null
-        val five = (0 until 5).map { normTime(times.optString(it)) ?: return null }
-        val sunrise = normTime(conf.optString("shuruq", "")) ?: return null
-
-        // Iqama (best effort; the structure differs between mosques)
+        val calendar = conf.optJSONArray("calendar") ?: return null
+        if (calendar.length() != 12) return null
+        val month = calendar.optJSONObject(dateCal.get(Calendar.MONTH)) ?: return null
+        val row = month.optJSONArray(dateCal.get(Calendar.DAY_OF_MONTH).toString()) ?: return null
+        if (row.length() != 5 && row.length() != 6) return null
+        val rowTimes = (0 until row.length()).map { normTime(row.optString(it)) ?: return null }
+        // Reject malformed rows, including a sunrise value outside its chronological position.
+        if ((1 until rowTimes.size).any { minuteOf(rowTimes[it]) <= minuteOf(rowTimes[it - 1]) }) return null
+        val prayerTimes = if (rowTimes.size == 6) listOf(rowTimes[0], rowTimes[2], rowTimes[3], rowTimes[4], rowTimes[5]) else rowTimes
         val iqRow: JSONArray? = runCatching {
-            val cal = conf.optJSONArray("iqamaCalendar")
-            cal?.optJSONObject(month - 1)?.optJSONArray(day.toString())
+            conf.optJSONArray("iqamaCalendar")?.optJSONObject(dateCal.get(Calendar.MONTH))
+                ?.optJSONArray(dateCal.get(Calendar.DAY_OF_MONTH).toString())
         }.getOrNull()
-
-        fun iqAt(i: Int): String? = iqRow?.optString(i)?.let { iqamaFor(five[i], it) }
-
-        val prayers = listOf(
-            Prayer("fajr", five[0], iqAt(0)),
-            Prayer("sunrise", sunrise, null),
-            Prayer("dhuhr", five[1], iqAt(1)),
-            Prayer("asr", five[2], iqAt(2)),
-            Prayer("maghrib", five[3], iqAt(3)),
-            Prayer("isha", five[4], iqAt(4)),
-        )
+        fun iqAt(index: Int): String? = iqRow?.optString(index)?.let { iqamaFor(prayerTimes[index], it) }
+        val prayers = if (rowTimes.size == 6) listOf(
+            Prayer("fajr", rowTimes[0], iqAt(0)), Prayer("sunrise", rowTimes[1], null),
+            Prayer("dhuhr", rowTimes[2], iqAt(1)), Prayer("asr", rowTimes[3], iqAt(2)),
+            Prayer("maghrib", rowTimes[4], iqAt(3)), Prayer("isha", rowTimes[5], iqAt(4)))
+        else listOf(
+            Prayer("fajr", rowTimes[0], iqAt(0)), Prayer("dhuhr", rowTimes[1], iqAt(1)),
+            Prayer("asr", rowTimes[2], iqAt(2)), Prayer("maghrib", rowTimes[3], iqAt(3)),
+            Prayer("isha", rowTimes[4], iqAt(4)))
         val name = conf.optString("name", "").ifBlank { conf.optString("label", "") }.ifBlank { null }
         val jumua = normTime(conf.optString("jumua", ""))
-        return DayTimes(date, prayers, "mawaqit", name, jumua, now)
+        return DayTimes(date, prayers, "mawaqit", name, jumua, now, mosqueUrl)
     }
-
-    fun fromAladhan(json: String, date: String, now: Long): DayTimes? = runCatching {
-        val t = JSONObject(json).getJSONObject("data").getJSONObject("timings")
-        fun g(k: String) = normTime(t.getString(k))!!
-        DayTimes(
-            date,
-            listOf(
-                Prayer("fajr", g("Fajr"), null), Prayer("sunrise", g("Sunrise"), null),
-                Prayer("dhuhr", g("Dhuhr"), null), Prayer("asr", g("Asr"), null),
-                Prayer("maghrib", g("Maghrib"), null), Prayer("isha", g("Isha"), null),
-            ),
-            "aladhan", null, null, now,
-        )
-    }.getOrNull()
 }

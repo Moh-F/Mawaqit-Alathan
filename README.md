@@ -7,11 +7,11 @@ Built with the personal `app-standards` skill (splash, version ribbon, signed in
 ## Use it
 1. Install the APK from the latest **Release**.
 2. Press **OK** or **Menu** on the remote to open settings.
-3. Paste your mosque page, e.g. `https://mawaqit.net/de/your-mosque`. Without it the app calculates times for the city you enter (Aladhan API).
+3. Paste your mosque page, e.g. `https://mawaqit.net/de/your-mosque`. A valid Mawaqit mosque page is required; without it, prayer times and prayer-based countdowns remain unavailable.
 4. Change anything live; the screen on the left updates while you adjust. Left/Right change a value, OK toggles.
 5. **Control from your phone:** turn on *Phone control & log viewer (LAN)*, open the shown address in a browser on the same Wi-Fi. All settings and the live log are there.
 
-> mawaqit.net has no public API for this. The app reads the data embedded in the mosque page; if the site changes, the app falls back to calculated times (and the log shows why).
+> Prayer times are read exclusively from the requested date's row in the mosque page's `confData.calendar`. The app does not use `confData.times`, external APIs, calculated times, or another mosque as a fallback. Cached data is accepted only for the same mosque URL and exact date. If the required row is unavailable, the time is not shown and prayer-based scheduling is not performed.
 
 ## Build
 Open in Android Studio (it creates the Gradle wrapper), or `gradle assembleDebug` with Gradle 8.10+ and JDK 17. Debug builds run without any key.
