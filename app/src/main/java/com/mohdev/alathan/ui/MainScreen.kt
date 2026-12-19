@@ -211,10 +211,7 @@ private fun StarField(modifier: Modifier = Modifier) {
 @Composable
 private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
-            MoonBadge(now, lang)
-        }
+        if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
@@ -240,7 +237,6 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
-            MoonBadge(now, lang)
             jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
         }
         Spacer(Modifier.height(14.dp))
@@ -270,8 +266,14 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = textAlign, modifier = Modifier.fillMaxWidth())
         }
-        if (Settings.bool("showHijri")) {
-            hijriLine(now, lang, arabic)?.let { Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = textAlign, modifier = Modifier.fillMaxWidth()) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (Settings.bool("showHijri")) {
+                hijriLine(now, lang, arabic)?.let {
+                    Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = textAlign)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            MoonBadge(now, lang)
         }
     }
 }
