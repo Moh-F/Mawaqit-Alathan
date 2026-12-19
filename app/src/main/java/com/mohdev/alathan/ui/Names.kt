@@ -12,6 +12,8 @@ object Names {
         "maghrib" to Tri("المغرب", "Maghrib", "Maghrib"),
         "isha" to Tri("العشاء", "Isha", "Ischa"),
     )
+    val sunrise = Tri("الشروق", "Sunrise", "Sonnenaufgang")
+    val jumua = Tri("الجمعة", "Jumua", "Freitag")
     val next = Tri("القادمة", "Next", "Nächstes")
     val tomorrow = Tri("غداً", "tomorrow", "morgen")
     val iqama = Tri("الإقامة", "Iqama", "Iqama")
