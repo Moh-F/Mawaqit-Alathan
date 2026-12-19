@@ -276,7 +276,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
             Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
             Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = textWeight)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(Fmt.hms(secs, arabic), color = Settings.color("textColor"), fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = textWeight, maxLines = 1)
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
