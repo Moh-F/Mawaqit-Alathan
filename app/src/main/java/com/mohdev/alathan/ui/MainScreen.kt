@@ -67,7 +67,11 @@ fun MainScreen() {
     val nextPrayer = next?.let { list.getOrNull(it.index) }
 
     val bg = Settings.color("bgColor")
-    val brush = if (Settings.bool("bgGradient")) Brush.verticalGradient(listOf(bg, Settings.color("bg2Color"))) else SolidColor(bg)
+    val brush = when {
+        Settings.bool("dynamicSky") -> skyBrush(allToday, now, bg, Settings.color("bg2Color"))
+        Settings.bool("bgGradient") -> Brush.verticalGradient(listOf(bg, Settings.color("bg2Color")))
+        else -> SolidColor(bg)
+    }
     val shift = if (Settings.bool("burnIn")) (((now / 60_000) % 5).toInt() - 2) * 2 else 0
 
     BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
@@ -96,6 +100,46 @@ fun MainScreen() {
     }
 }
 
+private fun skyBrush(prayers: List<Prayer>, now: Long, fallbackTop: Color, fallbackBottom: Color): Brush {
+    fun minute(id: String): Int? {
+        val value = prayers.firstOrNull { it.id == id }?.time ?: return null
+        val parts = value.split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val min = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || min !in 0..59) return null
+        return hour * 60 + min
+    }
+    val fajr = minute("fajr")
+    val sunrise = minute("sunrise") ?: fajr?.plus(90)
+    val dhuhr = minute("dhuhr")
+    val asr = minute("asr")
+    val maghrib = minute("maghrib")
+    val isha = minute("isha")
+    if (fajr == null || sunrise == null || dhuhr == null || asr == null || maghrib == null || isha == null) {
+        return Brush.verticalGradient(listOf(fallbackTop, fallbackBottom))
+    }
+    val cal = Calendar.getInstance().apply { timeInMillis = now }
+    val current = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val phase = when {
+        current < fajr || current >= isha -> "night"
+        current < sunrise + 20 -> "dawn"
+        current < dhuhr -> "morning"
+        current < asr -> "day"
+        current < maghrib - 35 -> "golden"
+        current < maghrib + 30 -> "sunset"
+        else -> "night"
+    }
+    val colors = when (phase) {
+        "dawn" -> listOf(Color(0xFF1D1B4A), Color(0xFF5A3F78), Color(0xFFC27A7F))
+        "morning" -> listOf(Color(0xFF0F4C6E), Color(0xFF2B86A0), Color(0xFF8FD0D6))
+        "day" -> listOf(Color(0xFF0B5A54), Color(0xFF13826E), Color(0xFF5CB89A))
+        "golden" -> listOf(Color(0xFF4A3110), Color(0xFF94601E), Color(0xFFE0A24A))
+        "sunset" -> listOf(Color(0xFF2C1240), Color(0xFF8C2F45), Color(0xFFEF8A4C))
+        else -> listOf(Color(0xFF1C2A63), Color(0xFF0A1233), Color(0xFF03061A))
+    }
+    return Brush.verticalGradient(colors)
+}
 @Composable
 private fun StarField(modifier: Modifier = Modifier) {
     Canvas(modifier) {
