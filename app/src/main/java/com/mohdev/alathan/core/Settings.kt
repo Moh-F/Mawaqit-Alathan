@@ -59,9 +59,9 @@ object Schema {
         FInt("cardHeight", gLayout, Tri("ارتفاع البطاقة (0 = تلقائي)", "Card height (0 = auto)", "Kartenhöhe (0 = auto)"), 0, 0, 500, 10, "dp"),
 
         // Sizes
-        FInt("clockSize", gSizes, Tri("حجم الساعة", "Clock size", "Uhrgröße"), 120, 30, 320, 4, "sp"),
-        FInt("dateSize", gSizes, Tri("حجم التاريخ", "Date size", "Datumsgröße"), 28, 12, 90, 2, "sp"),
-        FInt("countdownSize", gSizes, Tri("حجم العد التنازلي", "Countdown size", "Countdown-Größe"), 36, 12, 140, 2, "sp"),
+        FInt("clockSize", gSizes, Tri("حجم الساعة", "Clock size", "Uhrgröße"), 180, 30, 320, 4, "sp"),
+        FInt("dateSize", gSizes, Tri("حجم التاريخ", "Date size", "Datumsgröße"), 32, 12, 90, 2, "sp"),
+        FInt("countdownSize", gSizes, Tri("حجم العد التنازلي", "Countdown size", "Countdown-Größe"), 48, 12, 140, 2, "sp"),
         FInt("nameSize", gSizes, Tri("حجم اسم الصلاة", "Prayer name size", "Gebetsname-Größe"), 34, 12, 120, 2, "sp"),
         FInt("timeSize", gSizes, Tri("حجم وقت الصلاة", "Prayer time size", "Gebetszeit-Größe"), 56, 14, 180, 2, "sp"),
         FInt("iqamaSize", gSizes, Tri("حجم الإقامة", "Iqama size", "Iqama-Größe"), 20, 10, 90, 2, "sp"),
