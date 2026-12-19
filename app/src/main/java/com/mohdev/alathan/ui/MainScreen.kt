@@ -111,7 +111,7 @@ private fun skyBrush(prayers: List<Prayer>, now: Long, fallbackTop: Color, fallb
         return hour * 60 + min
     }
     val fajr = minute("fajr")
-    val sunrise = minute("sunrise") ?: fajr?.plus(90)
+    val sunrise = minute("sunrise")
     val dhuhr = minute("dhuhr")
     val asr = minute("asr")
     val maghrib = minute("maghrib")
@@ -237,9 +237,9 @@ private fun hijriLine(now: Long, lang: String, arabic: Boolean): String? = runCa
 private fun InfoPill(label: String, value: String) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 48).dp)
     Column(Modifier.clip(shape).background(Glass).border(1.dp, Color.White.copy(alpha = .12f), shape).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Gold.copy(alpha = .9f), fontSize = 13.sp)
+        Text(label, color = Gold.copy(alpha = .9f), fontSize = 15.sp)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -331,7 +331,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 56).dp)
     val forcedHeight = Settings.int("cardHeight").takeIf { it > 0 }?.dp
-    val width = if (compact) Modifier.weight(1f) else Modifier.width(190.dp)
+    val width = if (compact) Modifier.weight(1f) else Modifier.width(240.dp)
     val alpha = if (state == TileState.PAST) .48f else 1f
     Column(width.then(if (forcedHeight != null) Modifier.height(forcedHeight) else Modifier).clip(shape).background(if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Glass)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
