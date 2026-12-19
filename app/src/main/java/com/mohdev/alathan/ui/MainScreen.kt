@@ -54,7 +54,8 @@ fun MainScreen() {
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
     val day = AppState.day
-    val today = day?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
+    val allToday = day?.prayers.orEmpty()
+    val today = allToday.filter { Settings.bool("showSunrise") || it.id != "sunrise" }
     val tomorrow = AppState.tomorrow?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
     val next = NextPrayer.compute(today, tomorrow.takeIf { AppState.tomorrow?.date != null }, now)
     val list = if (next?.tomorrow == true) tomorrow else today
@@ -76,7 +77,7 @@ fun MainScreen() {
                     Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = Settings.color("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
                 }
             } else if (compact) {
-                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, today, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
+                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
             } else {
                 WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, today, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
             }
@@ -194,7 +195,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
                 row.forEach { prayer ->
                     val index = list.indexOf(prayer)
                     val state = when {
-                        tomorrow -> if (prayer.id == "fajr") TileState.NEXT else TileState.PAST
+                        tomorrow -> if (prayer.id == "fajr") TileState.NEXT else TileState.FUTURE
                         nextIndex < 0 -> TileState.FUTURE
                         index < nextIndex -> TileState.PAST
                         index == nextIndex -> TileState.NEXT
