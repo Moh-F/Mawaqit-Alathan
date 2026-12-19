@@ -213,7 +213,7 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
         val suffix = if (hour < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
         Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, minute, second, suffix), arabic)
     }
-    val size = if (compact) Settings.int("clockSize").coerceIn(42, 82) else Settings.int("clockSize").coerceIn(80, 190)
+    val size = if (compact) Settings.int("clockSize").coerceIn(30, 82) else Settings.int("clockSize").coerceIn(30, 190)
     val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -235,7 +235,7 @@ private fun hijriLine(now: Long, lang: String, arabic: Boolean): String? = runCa
 
 @Composable
 private fun InfoPill(label: String, value: String) {
-    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 48).dp)
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 48).dp)
     Column(Modifier.clip(shape).background(Glass).border(1.dp, Color.White.copy(alpha = .12f), shape).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = Gold.copy(alpha = .9f), fontSize = 15.sp)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -262,10 +262,10 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
         secs >= 60 -> Names.minute.get(lang)
         else -> Names.second.get(lang)
     }
-    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(12, 56).dp)
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 56).dp)
     Row(
         modifier.clip(shape).background(Color(0x55000000)).border(1.dp, Gold.copy(alpha = .55f), shape)
-            .padding(horizontal = Settings.int("cardPad").coerceIn(12, 40).dp, vertical = 14.dp),
+            .padding(horizontal = Settings.int("cardPad").coerceIn(0, 40).dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -273,7 +273,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
             Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
             Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = FontWeight.Bold)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(20, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
@@ -283,7 +283,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
                 trackColor = Color.White.copy(alpha = .18f),
             )
             if (Settings.bool("showIqama") && prayer.iqama != null) {
-                Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(12, 30).sp, modifier = Modifier.padding(top = 6.dp))
+                Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
         Spacer(Modifier.width(20.dp))
@@ -329,13 +329,13 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 
 @Composable
 private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
-    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 56).dp)
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 56).dp)
     val forcedHeight = Settings.int("cardHeight").takeIf { it > 0 }?.dp
     val width = if (compact) Modifier.weight(1f) else Modifier.width(240.dp)
     val alpha = if (state == TileState.PAST) .48f else 1f
     Column(width.then(if (forcedHeight != null) Modifier.height(forcedHeight) else Modifier).clip(shape).background(if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Glass)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
-        .padding(horizontal = if (compact) Settings.int("cardPad").coerceIn(2, 24).dp else Settings.int("cardPad").coerceIn(6, 40).dp, vertical = if (compact) Settings.int("cardPad").coerceIn(4, 24).dp else Settings.int("cardPad").coerceIn(8, 40).dp),
+        .padding(horizontal = if (compact) Settings.int("cardPad").coerceIn(0, 24).dp else Settings.int("cardPad").coerceIn(0, 40).dp, vertical = if (compact) Settings.int("cardPad").coerceIn(0, 24).dp else Settings.int("cardPad").coerceIn(0, 40).dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = (if (state == TileState.NEXT) Gold else Settings.color("accentColor")).copy(alpha = alpha), fontSize = if (compact) Settings.int("nameSize").coerceIn(12, 28).sp else Settings.int("nameSize").coerceIn(18, 48).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
