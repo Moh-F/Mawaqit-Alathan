@@ -3,28 +3,14 @@ package com.mohdev.alathan.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,14 +33,15 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class CardState { PASSED, NEXT, UPCOMING }
+private enum class TileState { PAST, NEXT, FUTURE }
+private val Gold = Color(0xFFF4C95D)
+private val Glass = Color(0x66070D18)
 
 @Composable
 fun MainScreen() {
     val lang = Settings.lang()
     val arabic = Settings.str("digits") == "arabic"
     val h24 = Settings.bool("hour24")
-
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -65,168 +52,175 @@ fun MainScreen() {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
-    val textC = Settings.color("textColor")
-    val mutedC = Settings.color("mutedColor")
-    val weight = when (Settings.str("fontWeight")) {
-        "bold" -> FontWeight.Bold
-        "normal" -> FontWeight.Normal
-        else -> FontWeight.Medium
-    }
-    val bg1 = Settings.color("bgColor")
-    val brush: Brush = if (Settings.bool("bgGradient")) Brush.verticalGradient(listOf(bg1, Settings.color("bg2Color"))) else SolidColor(bg1)
+    val day = AppState.day
+    val today = day?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
+    val tomorrow = AppState.tomorrow?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
+    val next = NextPrayer.compute(today, tomorrow.takeIf { AppState.tomorrow?.date != null }, now)
+    val list = if (next?.tomorrow == true) tomorrow else today
+    val nextPrayer = next?.let { list.getOrNull(it.index) }
+
+    val bg = Settings.color("bgColor")
+    val brush = if (Settings.bool("bgGradient")) Brush.verticalGradient(listOf(bg, Settings.color("bg2Color"))) else SolidColor(bg)
     val shift = if (Settings.bool("burnIn")) (((now / 60_000) % 5).toInt() - 2) * 2 else 0
 
-    val day = AppState.day
-    val shown: List<Prayer> = day?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" } ?: emptyList()
-    val tomorrowShown: List<Prayer> = AppState.tomorrow?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" } ?: emptyList()
-    val next = NextPrayer.compute(shown, tomorrowShown.takeIf { AppState.tomorrow?.date != null }, now)
-    val displayList = if (next?.tomorrow == true) tomorrowShown else shown
-
-    Box(Modifier.fillMaxSize().background(brush)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
+        val compact = maxWidth < 700.dp || maxHeight > maxWidth
         Column(
-            Modifier.fillMaxSize().offset(shift.dp, shift.dp).padding(Settings.int("screenPad").dp),
+            Modifier.fillMaxSize().padding(if (compact) 16.dp else Settings.int("screenPad").dp)
+                .offset(x = shift.dp, y = shift.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Header(now, lang, arabic, h24, textC, mutedC, weight)
-            Spacer(Modifier.height(Settings.int("headerGap").dp))
-
-            if (day != null) {
-                if (Settings.bool("showCountdown") && next != null) {
-                    val name = Names.prayer[displayList[next.index].id]?.get(lang) ?: ""
-                    val secs = (next.targetMs - now) / 1000
-                    val tm = if (next.tomorrow) " (${Names.tomorrow.get(lang)})" else ""
-                    Text(
-                        "${Names.next.get(lang)}: $name$tm  ·  ${Fmt.hms(secs, arabic)}",
-                        color = Settings.color("accentColor"),
-                        fontSize = Settings.int("countdownSize").sp,
-                        fontWeight = weight,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(Settings.int("headerGap").dp))
-                }
-                Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PrayerArea(displayList, next?.index ?: -1, next?.tomorrow == true, lang, arabic, h24, weight)
-                }
-                val sourceText = buildString {
-                    append(day.mosque ?: "Mawaqit")
-                    if (day.stale) append(" · ").append(Names.stale.get(lang))
-                }
-                Text(sourceText, color = mutedC.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-            } else {
+            if (day == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        (if (AppState.loading) Names.loading else Names.noData).get(lang),
-                        color = mutedC, fontSize = 28.sp,
-                    )
+                    Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = Settings.color("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
                 }
-            }
-            if (hint) {
-                Text(Names.hint.get(lang), color = mutedC.copy(alpha = 0.6f), fontSize = 14.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            } else if (compact) {
+                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, today, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
+            } else {
+                WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, today, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
             }
         }
     }
 }
 
 @Composable
-private fun Header(now: Long, lang: String, arabic: Boolean, h24: Boolean, textC: Color, mutedC: Color, weight: FontWeight) {
-    val align = when (Settings.str("headerAlign")) {
-        "start" -> Alignment.Start
-        "end" -> Alignment.End
-        else -> Alignment.CenterHorizontally
+private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+        InfoPill(Names.sunrise.get(lang), today.firstOrNull { it.id == "sunrise" }?.time?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+        Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
+            Text(mosque ?: "Mawaqit", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = 17.sp)
+        }
+        InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
     }
+    Spacer(Modifier.weight(.25f))
+    ClockBlock(now, lang, arabic, h24, false)
+    Spacer(Modifier.height(18.dp))
+    if (next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.width(760.dp))
+    Spacer(Modifier.weight(.35f))
+    PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, false)
+    if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(mosque ?: "Mawaqit", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        ClockBlock(now, lang, arabic, h24, true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            InfoPill(Names.sunrise.get(lang), today.firstOrNull { it.id == "sunrise" }?.time?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+            InfoPill(Names.jumua.get(lang), jumua?.let { Fmt.time(it, h24, lang, arabic) } ?: "—")
+        }
+        Spacer(Modifier.height(14.dp))
+        if (next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true)
+        if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable
+private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
     val cal = Calendar.getInstance().apply { timeInMillis = now }
-    val h = cal.get(Calendar.HOUR_OF_DAY)
-    val m = cal.get(Calendar.MINUTE)
-    val s = cal.get(Calendar.SECOND)
-    val sec = if (Settings.bool("showSeconds")) String.format(Locale.US, ":%02d", s) else ""
-    val clock = if (h24) {
-        Fmt.digits(String.format(Locale.US, "%02d:%02d%s", h, m, sec), arabic)
-    } else {
-        val h12 = if (h % 12 == 0) 12 else h % 12
-        val suffix = if (h < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
-        Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, m, sec, suffix), arabic)
+    val hour = cal.get(Calendar.HOUR_OF_DAY)
+    val minute = cal.get(Calendar.MINUTE)
+    val second = if (Settings.bool("showSeconds")) String.format(Locale.US, ":%02d", cal.get(Calendar.SECOND)) else ""
+    val clock = if (h24) Fmt.digits(String.format(Locale.US, "%02d:%02d%s", hour, minute, second), arabic) else {
+        val h12 = if (hour % 12 == 0) 12 else hour % 12
+        val suffix = if (hour < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
+        Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, minute, second, suffix), arabic)
     }
-    val greg = Fmt.digits(SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag(lang)).format(Date(now)), arabic)
-    val hijri = if (Settings.bool("showHijri")) runCatching {
-        val f = android.icu.text.SimpleDateFormat("d MMMM y", android.icu.util.ULocale("$lang@calendar=islamic-umalqura"))
-        Fmt.digits(f.format(Date(now)), arabic) + if (lang == "ar") " هـ" else " AH"
-    }.getOrNull() else null
-
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
+    val size = if (compact) Settings.int("clockSize").coerceIn(42, 82) else Settings.int("clockSize").coerceIn(80, 190)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(clock, color = textC, fontSize = Settings.int("clockSize").sp, fontWeight = weight, maxLines = 1, softWrap = false)
+            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
-        Text(greg, color = mutedC, fontSize = Settings.int("dateSize").sp)
-        if (hijri != null) Text(hijri, color = mutedC, fontSize = Settings.int("dateSize").sp)
+        if (Settings.bool("showHijri")) {
+            hijriLine(now, lang, arabic)?.let { Text(it, color = Gold, fontSize = if (compact) 15.sp else 25.sp, textAlign = TextAlign.Center) }
+        }
     }
 }
 
-@Composable
-private fun PrayerArea(list: List<Prayer>, nextIdx: Int, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, weight: FontWeight) {
-    val gap = Settings.int("cardGap").dp
-    val ch = Settings.int("cardHeight")
-    fun stateOf(i: Int) = when {
-        tomorrow -> if (list[i].id == "fajr") CardState.NEXT else CardState.PASSED
-        nextIdx < 0 -> CardState.PASSED
-        i < nextIdx -> CardState.PASSED
-        i == nextIdx -> CardState.NEXT
-        else -> CardState.UPCOMING
-    }
-    fun sized(m: Modifier) = if (ch > 0) m.height(ch.dp) else m
+private fun dateLine(now: Long, lang: String, arabic: Boolean) =
+    Fmt.digits(SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag(lang)).format(Date(now)), arabic)
 
-    when (Settings.str("layout")) {
-        "column" -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            list.forEachIndexed { i, p -> PrayerCard(p, stateOf(i), true, lang, arabic, h24, weight, sized(Modifier.fillMaxWidth())) }
-        }
-        "grid" -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            list.withIndex().chunked(3).forEach { rowItems ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    rowItems.forEach { (i, p) -> PrayerCard(p, stateOf(i), false, lang, arabic, h24, weight, sized(Modifier.weight(1f))) }
-                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-        else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            list.forEachIndexed { i, p -> PrayerCard(p, stateOf(i), false, lang, arabic, h24, weight, sized(Modifier.weight(1f))) }
+private fun hijriLine(now: Long, lang: String, arabic: Boolean): String? = runCatching {
+    val f = android.icu.text.SimpleDateFormat("d MMMM y", android.icu.util.ULocale("$lang@calendar=islamic-umalqura"))
+    Fmt.digits(f.format(Date(now)), arabic) + if (lang == "ar") " هـ" else " AH"
+}.getOrNull()
+
+@Composable
+private fun InfoPill(label: String, value: String) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.clip(shape).background(Glass).border(1.dp, Color.White.copy(alpha = .12f), shape).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Gold.copy(alpha = .9f), fontSize = 13.sp)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun PrayerCard(p: Prayer, state: CardState, wide: Boolean, lang: String, arabic: Boolean, h24: Boolean, weight: FontWeight, modifier: Modifier) {
-    val shape = RoundedCornerShape(Settings.int("corner").dp)
-    val accent = Settings.color("accentColor")
-    val textC = Settings.color("textColor")
-    val mutedC = Settings.color("mutedColor")
-    val passed = Settings.color("passedColor")
-    val nameC = if (state == CardState.PASSED) passed else if (state == CardState.NEXT) accent else mutedC
-    val timeC = if (state == CardState.PASSED) passed else if (state == CardState.NEXT) accent else textC
-    val bg = Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity") / 100f)
-    val base = modifier.clip(shape).background(bg)
-    val framed = if (state == CardState.NEXT) base.border(3.dp, accent, shape) else base
-    val name = Names.prayer[p.id]?.get(lang) ?: p.id
-    val time = Fmt.time(p.time, h24, lang, arabic)
-    val iqama = if (Settings.bool("showIqama") && p.iqama != null)
-        "${Names.iqama.get(lang)} ${Fmt.time(p.iqama, h24, lang, arabic)}" else null
-    val pad = Settings.int("cardPad").dp
+private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, today: List<Prayer>, modifier: Modifier) {
+    val secs = ((target - now) / 1000).coerceAtLeast(0)
+    val previous = if (tomorrow) today.lastOrNull { it.id != "sunrise" } else today.takeWhile { it.id != prayer.id }.lastOrNull { it.id != "sunrise" }
+    val start = previous?.let { runCatching { NextPrayer.atTime(now, it.time, 0) }.getOrNull() }
+    val duration = if (start != null && target > start) (target - start).toFloat() else 0f
+    val progress = if (duration > 0f) ((now - start!!).toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val shape = RoundedCornerShape(28.dp)
+    Column(modifier.clip(shape).background(Color(0x55000000)).border(1.dp, Gold.copy(alpha = .55f), shape).padding(horizontal = 22.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
+        Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(Fmt.hms(secs, arabic), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Spacer(Modifier.height(8.dp))
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)), color = Gold, trackColor = Color.White.copy(alpha = .18f))
+        if (Settings.bool("showIqama") && prayer.iqama != null) {
+            Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
 
-    if (wide) {
-        Row(framed.padding(pad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(name, color = nameC, fontSize = Settings.int("nameSize").sp, fontWeight = weight)
-            Column(horizontalAlignment = Alignment.End) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(time, color = timeC, fontSize = Settings.int("timeSize").sp, fontWeight = weight, maxLines = 1, softWrap = false)
+@Composable
+private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
+    val rows = if (compact) list.chunked(3) else listOf(list)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().then(if (compact) Modifier else Modifier.horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { prayer ->
+                    val index = list.indexOf(prayer)
+                    val state = when {
+                        tomorrow -> if (prayer.id == "fajr") TileState.NEXT else TileState.PAST
+                        nextIndex < 0 -> TileState.FUTURE
+                        index < nextIndex -> TileState.PAST
+                        index == nextIndex -> TileState.NEXT
+                        else -> TileState.FUTURE
+                    }
+                    PrayerTile(prayer, state, lang, arabic, h24, compact)
                 }
-                if (iqama != null) Text(iqama, color = mutedC, fontSize = Settings.int("iqamaSize").sp)
             }
         }
-    } else {
-        Column(framed.padding(pad), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(name, color = nameC, fontSize = Settings.int("nameSize").sp, fontWeight = weight, maxLines = 1)
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(time, color = timeC, fontSize = Settings.int("timeSize").sp, fontWeight = weight, maxLines = 1, softWrap = false)
-            }
-            if (iqama != null) Text(iqama, color = mutedC, fontSize = Settings.int("iqamaSize").sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
+    val shape = RoundedCornerShape(if (compact) 16.dp else 24.dp)
+    val width = if (compact) Modifier.weight(1f) else Modifier.width(190.dp)
+    val alpha = if (state == TileState.PAST) .48f else 1f
+    Column(width.clip(shape).background(if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Glass)
+        .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
+        .padding(horizontal = if (compact) 4.dp else 10.dp, vertical = if (compact) 10.dp else 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = (if (state == TileState.NEXT) Gold else Settings.color("accentColor")).copy(alpha = alpha), fontSize = if (compact) 14.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(Fmt.time(prayer.time, h24, lang, arabic), color = Color.White.copy(alpha = alpha), fontSize = if (compact) 18.sp else 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+        if (Settings.bool("showIqama") && prayer.iqama != null) {
+            Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor").copy(alpha = .85f), fontSize = if (compact) 10.sp else 13.sp, maxLines = 1)
         }
     }
 }
