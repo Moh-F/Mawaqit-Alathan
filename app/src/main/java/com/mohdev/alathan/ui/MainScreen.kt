@@ -307,10 +307,19 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
 
 @Composable
 private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
-    val rows = if (compact) list.chunked(3) else listOf(list)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val mode = Settings.str("layout")
+    val columnMode = mode == "column"
+    val gridMode = mode == "grid" || compact
+    val rows = when {
+        columnMode -> list.map { listOf(it) }
+        gridMode -> list.chunked(3)
+        else -> listOf(list)
+    }
+    val gap = Settings.int("cardGap").coerceIn(0, 32).dp
+    val tileMode = when { columnMode -> "column"; gridMode -> "grid"; else -> "row" }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().then(if (compact) Modifier else Modifier.horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().then(if (tileMode == "row") Modifier.horizontalScroll(rememberScrollState()) else Modifier), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEach { prayer ->
                     val index = list.indexOf(prayer)
                     val state = when {
@@ -320,29 +329,31 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
                         index == nextIndex -> TileState.NEXT
                         else -> TileState.FUTURE
                     }
-                    PrayerTile(prayer, state, lang, arabic, h24, compact)
+                    PrayerTile(prayer, state, lang, arabic, h24, tileMode)
                 }
+                if (tileMode == "grid" && row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
+private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, tileMode: String) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 56).dp)
     val forcedHeight = Settings.int("cardHeight").takeIf { it > 0 }?.dp
-    val width = if (compact) Modifier.weight(1f) else Modifier.width(240.dp)
-    val alpha = if (state == TileState.PAST) .48f else 1f
-    Column(width.then(if (forcedHeight != null) Modifier.height(forcedHeight) else Modifier).clip(shape).background(if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Glass)
+    val width = when (tileMode) { "column" -> Modifier.fillMaxWidth(); "grid" -> Modifier.weight(1f); else -> Modifier.width(240.dp) }
+    val alpha = if (state == TileState.PAST) .75f else 1f
+    val background = if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
+    val nameColor = when (state) { TileState.PAST -> Settings.color("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> Settings.color("accentColor") }
+    val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
+    Column(width.then(if (forcedHeight != null) Modifier.height(forcedHeight) else Modifier).clip(shape).background(background)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
-        .padding(horizontal = if (compact) Settings.int("cardPad").coerceIn(0, 24).dp else Settings.int("cardPad").coerceIn(0, 40).dp, vertical = if (compact) Settings.int("cardPad").coerceIn(0, 24).dp else Settings.int("cardPad").coerceIn(0, 40).dp),
+        .padding(horizontal = Settings.int("cardPad").coerceIn(0, 40).dp, vertical = Settings.int("cardPad").coerceIn(0, 40).dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = (if (state == TileState.NEXT) Gold else Settings.color("accentColor")).copy(alpha = alpha), fontSize = if (compact) Settings.int("nameSize").coerceIn(12, 28).sp else Settings.int("nameSize").coerceIn(18, 48).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = nameColor.copy(alpha = alpha), fontSize = Settings.int("nameSize").coerceIn(12, 48).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(Fmt.time(prayer.time, h24, lang, arabic), color = Color.White.copy(alpha = alpha), fontSize = if (compact) Settings.int("timeSize").coerceIn(14, 36).sp else Settings.int("timeSize").coerceIn(24, 72).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Text(Fmt.time(prayer.time, h24, lang, arabic), color = Settings.color("textColor").copy(alpha = alpha), fontSize = Settings.int("timeSize").coerceIn(14, 72).sp, fontWeight = textWeight, maxLines = 1, softWrap = false)
         }
-        if (Settings.bool("showIqama") && prayer.iqama != null) {
-            Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor").copy(alpha = .85f), fontSize = if (compact) Settings.int("iqamaSize").coerceIn(9, 18).sp else Settings.int("iqamaSize").coerceIn(12, 30).sp, maxLines = 1)
-        }
+        if (Settings.bool("showIqama") && prayer.iqama != null) Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor").copy(alpha = .85f), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, maxLines = 1)
     }
 }
