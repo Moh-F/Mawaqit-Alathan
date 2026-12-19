@@ -168,10 +168,17 @@ fun AppContent() {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val settingsWidth = if (maxWidth < 700.dp) maxWidth else 460.dp
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxSize()) { MainScreen() }
-            if (AppState.settingsOpen) SettingsPanel(Modifier.width(settingsWidth))
+        val compactWidth = maxWidth < 700.dp
+        if (compactWidth) {
+            Box(Modifier.fillMaxSize()) { MainScreen() }
+            if (AppState.settingsOpen) {
+                SettingsPanel(Modifier.fillMaxSize())
+            }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxSize()) { MainScreen() }
+                if (AppState.settingsOpen) SettingsPanel(Modifier.width(460.dp))
+            }
         }
         if (Settings.bool("showRibbon") || BuildConfig.DEBUG) {
             VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
