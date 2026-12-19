@@ -12,6 +12,10 @@ object PrayerParser {
         if (h > 23 || mi > 59) return null
         return "%02d:%02d".format(h, mi)
     }
+    private fun minuteOf(hhmm: String): Int {
+        val (h, m) = hhmm.split(":").map { it.toInt() }
+        return h * 60 + m
+    }
     private fun addMinutes(hhmm: String, plus: Int): String {
         val (h, m) = hhmm.split(":").map { it.toInt() }
         val total = ((h * 60 + m + plus) % 1440 + 1440) % 1440
@@ -58,6 +62,8 @@ object PrayerParser {
         val row = month.optJSONArray(dateCal.get(Calendar.DAY_OF_MONTH).toString()) ?: return null
         if (row.length() != 5 && row.length() != 6) return null
         val rowTimes = (0 until row.length()).map { normTime(row.optString(it)) ?: return null }
+        // Reject malformed rows, including a sunrise value outside its chronological position.
+        if ((1 until rowTimes.size).any { minuteOf(rowTimes[it]) <= minuteOf(rowTimes[it - 1]) }) return null
         val prayerTimes = if (rowTimes.size == 6) listOf(rowTimes[0], rowTimes[2], rowTimes[3], rowTimes[4], rowTimes[5]) else rowTimes
         val iqRow: JSONArray? = runCatching {
             conf.optJSONArray("iqamaCalendar")?.optJSONObject(dateCal.get(Calendar.MONTH))
