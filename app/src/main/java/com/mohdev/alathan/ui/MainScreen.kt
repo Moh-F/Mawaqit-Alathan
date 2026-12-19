@@ -100,6 +100,51 @@ fun MainScreen() {
     }
 }
 
+private const val MOON_SYNODIC_DAYS = 29.530588853
+private const val MOON_EPOCH_JD = 2451550.1
+
+private data class MoonState(val age: Double, val illumination: Float, val phaseIndex: Int)
+
+private fun moonState(now: Long): MoonState {
+    val julianDay = now / 86_400_000.0 + 2_440_587.5
+    val age = ((julianDay - MOON_EPOCH_JD) % MOON_SYNODIC_DAYS + MOON_SYNODIC_DAYS) % MOON_SYNODIC_DAYS
+    val illumination = ((1.0 - kotlin.math.cos(2.0 * Math.PI * age / MOON_SYNODIC_DAYS)) / 2.0).toFloat()
+    val phaseIndex = when {
+        age < 1.0 || age >= 28.5 -> 0
+        age < 6.4 -> 1
+        age < 8.4 -> 2
+        age < 13.8 -> 3
+        age < 15.8 -> 4
+        age < 21.1 -> 5
+        age < 23.1 -> 6
+        else -> 7
+    }
+    return MoonState(age, illumination, phaseIndex)
+}
+
+@Composable
+private fun MoonBadge(now: Long, lang: String) {
+    val moon = remember(now / 60_000L) { moonState(now) }
+    val glyph = listOf("🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘")[moon.phaseIndex]
+    val label = listOf(Names.moonNew, Names.moonWaxingCrescent, Names.moonFirstQuarter, Names.moonWaxingGibbous, Names.moonFull, Names.moonWaningGibbous, Names.moonLastQuarter, Names.moonWaningCrescent)[moon.phaseIndex].get(lang)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { moon.illumination },
+                modifier = Modifier.fillMaxSize(),
+                color = Gold,
+                trackColor = Color.White.copy(alpha = .14f),
+                strokeWidth = 2.dp,
+            )
+            Text(glyph, fontSize = 21.sp)
+        }
+        Column {
+            Text(label, color = Settings.color("mutedColor"), fontSize = 12.sp, maxLines = 1)
+            Text("${(moon.illumination * 100).toInt()}%", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 private fun skyBrush(prayers: List<Prayer>, now: Long, fallbackTop: Color, fallbackBottom: Color): Brush {
     fun minute(id: String): Int? {
         val value = prayers.firstOrNull { it.id == id }?.time ?: return null
@@ -166,7 +211,10 @@ private fun StarField(modifier: Modifier = Modifier) {
 @Composable
 private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-        if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
+            MoonBadge(now, lang)
+        }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
@@ -190,8 +238,9 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         Spacer(Modifier.height(8.dp))
         ClockBlock(now, lang, arabic, h24, true)
         Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
+            MoonBadge(now, lang)
             jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
         }
         Spacer(Modifier.height(14.dp))
