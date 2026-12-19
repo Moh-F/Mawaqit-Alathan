@@ -20,6 +20,7 @@ class FText(key: String, group: Tri, label: Tri, val def: String) : Field(key, g
 
 object Schema {
     private val gContent = Tri("المحتوى", "Content", "Inhalt")
+    private val gWeather = Tri("الطقس", "Weather", "Wetter")
     private val gLayout = Tri("التخطيط والمسافات", "Layout & spacing", "Layout & Abstände")
     private val gSizes = Tri("أحجام الخطوط", "Font sizes", "Schriftgrößen")
     private val gColors = Tri("الألوان", "Colors", "Farben")
@@ -45,6 +46,10 @@ object Schema {
             listOf("western" to Tri("0 1 2 3", "0 1 2 3", "0 1 2 3"), "arabic" to Tri("٠ ١ ٢ ٣", "٠ ١ ٢ ٣", "٠ ١ ٢ ٣"))),
         FChoice("fontWeight", gContent, Tri("سُمك الخط", "Font weight", "Schriftstärke"), "medium",
             listOf("normal" to Tri("عادي", "Normal", "Normal"), "medium" to Tri("متوسط", "Medium", "Mittel"), "bold" to Tri("عريض", "Bold", "Fett"))),
+
+        // Optional weather — location entered by the user; no location permissions.
+        FBool("showWeather", gWeather, Tri("إظهار الطقس (يرسل الموقع المدخل إلى Open-Meteo)", "Show weather (sends entered location to Open-Meteo)", "Wetter anzeigen (sendet eingegebenen Ort an Open-Meteo)"), false),
+        FText("weatherLocation", gWeather, Tri("المدينة، رمز الدولة (مثال: Berlin, DE) أو خط العرض، خط الطول", "City, country code (e.g. Berlin, DE) or latitude, longitude", "Ort, Ländercode (z. B. Berlin, DE) oder Breitengrad, Längengrad"), ""),
 
         // Layout
         FChoice("layout", gLayout, Tri("شكل العرض", "Prayer layout", "Gebetszeiten-Layout"), "row",

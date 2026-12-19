@@ -58,6 +58,7 @@ fun MainScreen() {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
+    val weather = rememberWeather(lang)
     val day = AppState.day
     val allToday = day?.prayers.orEmpty()
     val today = allToday.filter { Settings.bool("showSunrise") || it.id != "sunrise" }
@@ -86,10 +87,13 @@ fun MainScreen() {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = Settings.color("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
                 }
+                weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
             } else if (compact) {
-                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
+                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather)
             } else {
-                WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint)
+                Column(Modifier.fillMaxWidth().then(if (weather != null) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather)
+                }
             }
         }
         if (!AppState.settingsOpen) {
@@ -209,7 +213,7 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
+private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
         if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
@@ -219,7 +223,20 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
     }
     Spacer(Modifier.height(24.dp))
-    ClockBlock(now, lang, arabic, h24, false)
+    if (weather == null) {
+        ClockBlock(now, lang, arabic, h24, false)
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cardWidth = (maxWidth * .30f).coerceIn(200.dp, 300.dp)
+            val clockWidth = maxWidth - cardWidth - 16.dp
+            val clockLimit = (clockWidth.value / if (h24) 5.3f else 6.7f).toInt().coerceIn(30, 190)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.weight(1f)) { ClockBlock(now, lang, arabic, h24, false, clockLimit) }
+                WeatherCard(weather, lang, arabic, now, Modifier.width(cardWidth))
+            }
+        }
+    }
     Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 80).dp))
     if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.width(760.dp))
     Spacer(Modifier.height(28.dp))
@@ -228,7 +245,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
 }
 
 @Composable
-private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean) {
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
@@ -243,12 +260,16 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
         PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true)
+        weather?.let {
+            Spacer(Modifier.height(16.dp))
+            WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
+        }
         if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
 }
 
 @Composable
-private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
+private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, wideLimit: Int = 190) {
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val minute = cal.get(Calendar.MINUTE)
@@ -258,7 +279,7 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
         val suffix = if (hour < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
         Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, minute, second, suffix), arabic)
     }
-    val size = if (compact) Settings.int("clockSize").coerceIn(30, 82) else Settings.int("clockSize").coerceIn(30, 190)
+    val size = if (compact) Settings.int("clockSize").coerceIn(30, 82) else Settings.int("clockSize").coerceIn(30, wideLimit)
     val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     val horizontal = when (Settings.str("headerAlign")) { "start" -> Alignment.Start; "end" -> Alignment.End; else -> Alignment.CenterHorizontally }
     val textAlign = when (Settings.str("headerAlign")) { "start" -> TextAlign.Start; "end" -> TextAlign.End; else -> TextAlign.Center }

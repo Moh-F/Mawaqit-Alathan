@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -124,8 +124,14 @@ private fun RowShell(modifier: Modifier, onKey: (Key) -> Boolean, content: @Comp
         modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.hasFocus }
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown) onKey(e.key) else false }
-            .focusable()
+            .onPreviewKeyEvent { e ->
+                // Consume both activation events to avoid a second click on key-up.
+                if (isActivate(e.key)) {
+                    if (e.type == KeyEventType.KeyDown) onKey(e.key)
+                    true
+                } else if (e.type == KeyEventType.KeyDown) onKey(e.key) else false
+            }
+            .clickable { onKey(Key.Enter) }
             .background(if (focused) Color(0x33FFFFFF) else Color(0x14FFFFFF), RoundedCornerShape(10.dp))
             .border(if (focused) 2.dp else 0.dp, if (focused) Acc else Color.Transparent, RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
