@@ -71,6 +71,7 @@ object Schema {
         FColor("bgColor", gColors, Tri("لون الخلفية 1", "Background 1", "Hintergrund 1"), "#06231B"),
         FColor("bg2Color", gColors, Tri("لون الخلفية 2", "Background 2", "Hintergrund 2"), "#0B3D2E"),
         FBool("bgGradient", gColors, Tri("تدرّج الخلفية", "Background gradient", "Hintergrundverlauf"), true),
+        FBool("dynamicSky", gColors, Tri("خلفية متغيرة حسب أوقات المسجد", "Dynamic sky based on mosque prayer times", "Dynamischer Himmel nach Moscheezeiten"), true),
         FColor("cardColor", gColors, Tri("لون البطاقة", "Card color", "Kartenfarbe"), "#FFFFFF"),
         FInt("cardOpacity", gColors, Tri("شفافية البطاقة", "Card opacity", "Karten-Deckkraft"), 12, 0, 100, 2, "%"),
         FColor("textColor", gColors, Tri("لون النص", "Text color", "Textfarbe"), "#FFFFFF"),
