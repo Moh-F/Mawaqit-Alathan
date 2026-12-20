@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +78,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var status by remember { mutableStateOf("") }
+    var confirmReset by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
     val rows = buildList<Item> {
@@ -97,7 +100,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         })
         add(Item.Action(Names.viewLog) { AppState.showLog = true })
         add(Item.Action(Names.clearLog) { AppLog.clear(); status = Names.done.get(lang) })
-        add(Item.Action(Names.reset) { Settings.resetAll(); status = Names.done.get(lang) })
+        add(Item.Action(Names.reset) { confirmReset = true })
         add(Item.Action(Names.close) { AppState.settingsOpen = false })
         add(Item.Info(Names.privacy.get(lang)))
     }
@@ -116,6 +119,21 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(Names.reset.get(lang)) },
+            text = { Text(Tri("ستُحذف الإعدادات والمناسبات الخاصة. هل تريد المتابعة؟", "Settings and personal occasions will be reset. Continue?", "Einstellungen und eigene Anlässe werden zurückgesetzt. Fortfahren?").get(lang)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Settings.resetAll()
+                    confirmReset = false
+                    status = Names.done.get(lang)
+                }) { Text(Names.reset.get(lang)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(Tri("إلغاء", "Cancel", "Abbrechen").get(lang)) } },
+        )
     }
 }
 
