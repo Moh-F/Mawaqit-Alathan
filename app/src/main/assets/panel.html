@@ -87,8 +87,16 @@ for(const x of schema){const gl=tr(x.group);if(gl!==g){g=gl;const h=document.cre
  else if(x.type==='bool'){el=document.createElement('input');el.type='checkbox';el.checked=val==='true';el.onchange=()=>save(x.key,String(el.checked))}
  else if(x.type==='color'){el=document.createElement('input');el.type='color';el.value=val.toLowerCase();el.oninput=()=>save(x.key,el.value.toUpperCase())}
  else if(x.type==='choice'){el=document.createElement('select');for(const o of x.options){const op=document.createElement('option');op.value=o.value;op.textContent=tr(o.label);if(o.value===val)op.selected=true;el.appendChild(op)}el.onchange=()=>save(x.key,el.value)}
- else{el=document.createElement('input');el.type='text';el.value=val;el.maxLength=300;el.oninput=()=>save(x.key,el.value)}
- row.appendChild(el);if(out)row.appendChild(out);f.appendChild(row)}}
+ else{el=document.createElement('input');el.type='text';el.value=val;el.maxLength=x.maxLength||300;el.oninput=()=>save(x.key,el.value)}
+ row.appendChild(el);if(out)row.appendChild(out);
+ if(x.key==='photoDim'){
+  const b=document.createElement('button');b.type='button';b.textContent={ar:'صورة جديدة الآن',en:'New photo now',de:'Neues Bild jetzt'}[lang];
+  b.onclick=async()=>{b.disabled=true;try{const r=await api('/api/photo-refresh',{method:'POST'});
+    document.getElementById('st').textContent=r.requested?{ar:'طُلب تحديث الصورة',en:'Photo refresh requested',de:'Bildaktualisierung angefordert'}[lang]:{ar:'فعّل خلفيات الصور أولاً',en:'Enable photo backgrounds first',de:'Bildhintergrund zuerst aktivieren'}[lang];
+   }catch(e){document.getElementById('st').textContent={ar:'تعذّر الاتصال',en:'Connection failed',de:'Verbindung fehlgeschlagen'}[lang]}finally{b.disabled=false}};
+  row.appendChild(b);
+ }
+ f.appendChild(row)}}
 const logEl=document.getElementById('log');
 function addLog(raw){let o;try{o=JSON.parse(raw)}catch(e){return}const d=document.createElement('div');
  d.className=o.l==='error'||o.l==='fatal'?'e':o.l==='warn'?'w':'';d.textContent=o.t+' ['+o.l+'] '+o.tag+': '+o.m+(o.st?'\n'+o.st:'');logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight}

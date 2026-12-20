@@ -33,6 +33,7 @@ import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.data.DatedPrayerRows
 import com.mohdev.alathan.data.NextPrayer
 import com.mohdev.alathan.data.PersonalOccasions
+import com.mohdev.alathan.data.PhotoCredit
 import com.mohdev.alathan.data.Prayer
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -61,6 +62,8 @@ fun MainScreen() {
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
     val weather = rememberWeather(lang)
+    val photo = rememberBoardPhoto()
+    var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     val mosqueUrl = Settings.str("mosqueUrl").trim()
     // Never use yesterday's row after midnight or another mosque's row during a settings change.
     val day = DatedPrayerRows.match(AppState.day, mosqueUrl, now)
@@ -85,34 +88,42 @@ fun MainScreen() {
     }
     val shift = if (Settings.bool("burnIn")) (((now / 60_000) % 5).toInt() - 2) * 2 else 0
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
-        StarField(Modifier.fillMaxSize())
-        val compact = maxWidth < 700.dp || maxHeight > maxWidth
-        Column(
-            Modifier.fillMaxSize().padding(if (compact) 16.dp else Settings.int("screenPad").dp)
-                .offset(x = shift.dp, y = shift.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (day == null) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = Settings.color("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
-                }
-                if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
-                weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
-            } else if (compact) {
-                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
-            } else {
-                Column(Modifier.fillMaxWidth().then(if (weather != null || occasions.isNotEmpty() || reminder != null) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
+    CompositionLocalProvider(LocalBoardPhoto provides (photo != null)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
+            if (photo != null) BoardPhoto(photo, Modifier.fillMaxSize()) else StarField(Modifier.fillMaxSize())
+            val compact = maxWidth < 700.dp || maxHeight > maxWidth
+            Column(
+                Modifier.fillMaxSize().padding(bottom = if (photo != null) 36.dp else 0.dp)
+                    .padding(if (compact) 16.dp else Settings.int("screenPad").dp)
+                    .offset(x = shift.dp, y = shift.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (day == null) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                    }
+                    if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
+                    weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
+                } else if (compact) {
+                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
+                } else {
+                    Column(Modifier.fillMaxWidth().then(if (weather != null || occasions.isNotEmpty() || reminder != null || photo != null) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+                        WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
+                    }
                 }
             }
-        }
-        if (!AppState.settingsOpen) {
-            IconButton(onClick = { AppState.settingsOpen = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-                Text("⚙", color = Gold, fontSize = 24.sp)
+            photo?.let { frame ->
+                PhotoCreditBar(frame.candidate.credit, lang, onClick = { photoDetails = frame.candidate.credit },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = (maxWidth - 120.dp).coerceAtLeast(120.dp)))
+            }
+            if (!AppState.settingsOpen) {
+                IconButton(onClick = { AppState.settingsOpen = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                    Text("⚙", color = Gold, fontSize = 24.sp)
+                }
             }
         }
     }
+    photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
 }
 
 private const val MOON_SYNODIC_DAYS = 29.530588853
@@ -154,7 +165,7 @@ private fun MoonBadge(now: Long, lang: String) {
             Text(glyph, fontSize = 21.sp)
         }
         Column {
-            Text(label, color = Settings.color("mutedColor"), fontSize = 12.sp, maxLines = 1)
+            Text(label, color = boardTextColor("mutedColor"), fontSize = 12.sp, maxLines = 1)
             Text("${(moon.illumination * 100).toInt()}%", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -229,7 +240,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
+            Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
             if (reminder != null) {
                 Spacer(Modifier.height(6.dp))
                 EveningReminderBanner(reminder, lang)
@@ -259,14 +270,14 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
     if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.width(760.dp))
     Spacer(Modifier.height(28.dp))
     PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, false)
-    if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    if (hint) Text(Names.hint.get(lang), color = boardTextColor("mutedColor").copy(alpha = .55f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
 private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
+        Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
         if (reminder != null) {
             Spacer(Modifier.height(8.dp))
             EveningReminderBanner(reminder, lang)
@@ -290,7 +301,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             Spacer(Modifier.height(16.dp))
             WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
         }
-        if (hint) Text(Names.hint.get(lang), color = Settings.color("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        if (hint) Text(Names.hint.get(lang), color = boardTextColor("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
 }
 
@@ -311,7 +322,7 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
     val textAlign = when (Settings.str("headerAlign")) { "start" -> TextAlign.Start; "end" -> TextAlign.End; else -> TextAlign.Center }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = horizontal) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(clock, color = Settings.color("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = textAlign, modifier = Modifier.fillMaxWidth())
+            Text(clock, color = boardTextColor("textColor"), fontSize = size.sp, fontWeight = clockWeight, maxLines = 1, softWrap = false, textAlign = textAlign, modifier = Modifier.fillMaxWidth())
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (Settings.bool("showHijri")) {
@@ -364,10 +375,10 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = Settings.color("mutedColor"), fontSize = 16.sp)
+            Text(Names.next.get(lang) + if (tomorrow) " · " + Names.tomorrow.get(lang) else "", color = boardTextColor("mutedColor"), fontSize = 16.sp)
             Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = Gold, fontSize = Settings.int("nameSize").coerceIn(20, 48).sp, fontWeight = textWeight)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(Fmt.hms(secs, arabic), color = Settings.color("textColor"), fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = textWeight, maxLines = 1)
+                Text(Fmt.hms(secs, arabic), color = boardTextColor("textColor"), fontSize = Settings.int("countdownSize").coerceIn(12, 72).sp, fontWeight = textWeight, maxLines = 1)
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
@@ -377,7 +388,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
                 trackColor = Color.White.copy(alpha = .18f),
             )
             if (Settings.bool("showIqama") && prayer.iqama != null) {
-                Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, modifier = Modifier.padding(top = 6.dp))
+                Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = boardTextColor("mutedColor"), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
         Spacer(Modifier.width(20.dp))
@@ -393,7 +404,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(ringNumber, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                Text(ringUnit, color = Settings.color("mutedColor"), fontSize = 11.sp, maxLines = 1)
+                Text(ringUnit, color = boardTextColor("mutedColor"), fontSize = 11.sp, maxLines = 1)
             }
         }
     }
@@ -438,7 +449,7 @@ private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, 
     val width = when (tileMode) { "column" -> Modifier.fillMaxWidth(); "grid" -> Modifier.weight(1f); else -> Modifier.width(240.dp) }
     val alpha = if (state == TileState.PAST) .75f else 1f
     val background = if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
-    val nameColor = when (state) { TileState.PAST -> Settings.color("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> Settings.color("accentColor") }
+    val nameColor = when (state) { TileState.PAST -> boardTextColor("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> boardTextColor("accentColor") }
     val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     Column(width.then(if (forcedHeight != null) Modifier.height(forcedHeight) else Modifier).clip(shape).background(background)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
@@ -446,8 +457,8 @@ private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, 
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, color = nameColor.copy(alpha = alpha), fontSize = Settings.int("nameSize").coerceIn(12, 48).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(Fmt.time(prayer.time, h24, lang, arabic), color = Settings.color("textColor").copy(alpha = alpha), fontSize = Settings.int("timeSize").coerceIn(14, 72).sp, fontWeight = textWeight, maxLines = 1, softWrap = false)
+            Text(Fmt.time(prayer.time, h24, lang, arabic), color = boardTextColor("textColor").copy(alpha = alpha), fontSize = Settings.int("timeSize").coerceIn(14, 72).sp, fontWeight = textWeight, maxLines = 1, softWrap = false)
         }
-        if (Settings.bool("showIqama") && prayer.iqama != null) Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = Settings.color("mutedColor").copy(alpha = .85f), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, maxLines = 1)
+        if (Settings.bool("showIqama") && prayer.iqama != null) Text(Names.iqama.get(lang) + " " + Fmt.time(prayer.iqama, h24, lang, arabic), color = boardTextColor("mutedColor").copy(alpha = .85f), fontSize = Settings.int("iqamaSize").coerceIn(10, 30).sp, maxLines = 1)
     }
 }

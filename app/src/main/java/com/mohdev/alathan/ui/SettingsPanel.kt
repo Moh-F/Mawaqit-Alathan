@@ -49,6 +49,7 @@ import com.mohdev.alathan.core.FColor
 import com.mohdev.alathan.core.FInt
 import com.mohdev.alathan.core.FEvents
 import com.mohdev.alathan.data.PersonalOccasions
+import com.mohdev.alathan.data.PhotoCredit
 import com.mohdev.alathan.core.FText
 import com.mohdev.alathan.core.Field
 import com.mohdev.alathan.core.LanServer
@@ -79,6 +80,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     var status by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
+    var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
     val rows = buildList<Item> {
@@ -88,6 +90,18 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             if (f.group != g) { g = f.group; add(Item.Header(f.group.get(lang))) }
             val isFirst = !firstDone && f !is FText && f !is FEvents
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
+            if (f.key == "photoDim") {
+                add(Item.Info(photoStatusText(PhotoPanelState.status, lang)))
+                add(Item.Action(Tri("صورة جديدة الآن", "New photo now", "Neues Bild jetzt")) {
+                    if (Settings.bool("photoEnabled")) {
+                        PhotoPanelState.requestRefresh()
+                        status = Tri("طُلب تحديث الصورة", "Photo refresh requested", "Bildaktualisierung angefordert").get(lang)
+                    } else status = Tri("فعّل خلفية الصور أولاً", "Enable the photo background first", "Bildhintergrund zuerst aktivieren").get(lang)
+                })
+                PhotoPanelState.credit?.let { credit ->
+                    add(Item.Action(Tri("معلومات الصورة والترخيص", "Photo information and license", "Bildinformationen und Lizenz")) { photoDetails = credit })
+                }
+            }
             if (f.key == "lanServer" && LanServer.url.isNotEmpty()) add(Item.Info("${Names.lanOpen.get(lang)}\n${LanServer.url}"))
         }
         add(Item.Header(Names.settings.get(lang)))
@@ -120,6 +134,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             }
         }
     }
+    photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -188,7 +203,7 @@ private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
             Text(label, color = if (focused) Acc else Mut, fontSize = 13.sp)
             OutlinedTextField(
                 value = Settings.str(f.key),
-                onValueChange = { Settings.set(f.key, it) },
+                onValueChange = { Settings.set(f.key, it.take(f.maxLength)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

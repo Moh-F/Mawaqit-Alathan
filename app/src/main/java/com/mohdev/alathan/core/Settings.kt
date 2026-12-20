@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.os.LocaleListCompat
 import org.json.JSONObject
 import com.mohdev.alathan.data.PersonalOccasions
+import com.mohdev.alathan.data.PhotoPolicy
 import java.util.Locale
 
 /** Schema: ONE definition drives the TV settings panel AND the phone/browser control page. */
@@ -17,12 +18,13 @@ class FInt(key: String, group: Tri, label: Tri, val def: Int, val min: Int, val 
 class FBool(key: String, group: Tri, label: Tri, val def: Boolean) : Field(key, group, label)
 class FColor(key: String, group: Tri, label: Tri, val def: String) : Field(key, group, label)
 class FChoice(key: String, group: Tri, label: Tri, val def: String, val options: List<Pair<String, Tri>>) : Field(key, group, label)
-class FText(key: String, group: Tri, label: Tri, val def: String) : Field(key, group, label)
+class FText(key: String, group: Tri, label: Tri, val def: String, val maxLength: Int = 300) : Field(key, group, label)
 class FEvents(key: String, group: Tri, label: Tri) : Field(key, group, label)
 
 object Schema {
     private val gContent = Tri("المحتوى", "Content", "Inhalt")
     private val gOccasions = Tri("المناسبات والعدّادات", "Occasions & countdowns", "Anlässe & Countdowns")
+    private val gPhoto = Tri("خلفيات الصور", "Photo backgrounds", "Bildhintergründe")
     private val gWeather = Tri("الطقس", "Weather", "Wetter")
     private val gLayout = Tri("التخطيط والمسافات", "Layout & spacing", "Layout & Abstände")
     private val gSizes = Tri("أحجام الخطوط", "Font sizes", "Schriftgrößen")
@@ -53,6 +55,16 @@ object Schema {
         // Optional weather — location entered by the user; no location permissions.
         FBool("showWeather", gWeather, Tri("إظهار الطقس (يرسل الموقع المدخل إلى Open-Meteo)", "Show weather (sends entered location to Open-Meteo)", "Wetter anzeigen (sendet eingegebenen Ort an Open-Meteo)"), false),
         FText("weatherLocation", gWeather, Tri("المدينة، رمز الدولة (مثال: Berlin, DE) أو خط العرض، خط الطول", "City, country code (e.g. Berlin, DE) or latitude, longitude", "Ort, Ländercode (z. B. Berlin, DE) oder Breitengrad, Längengrad"), ""),
+
+        // Optional Tizen-style photos. Network access occurs only when enabled.
+        FBool("photoEnabled", gPhoto, Tri("إظهار خلفية صور متبدّلة (اتصال بالإنترنت)", "Rotating photo background (uses internet)", "Wechselnde Bildhintergründe (Internet)"), false),
+        FChoice("photoSource", gPhoto, Tri("مصدر الصور", "Photo source", "Bildquelle"), "nature",
+            listOf("nature" to Tri("الطبيعة (Wikimedia Commons)", "Nature (Wikimedia Commons)", "Natur (Wikimedia Commons)"),
+                "islamic" to Tri("المساجد (Wikimedia Commons)", "Mosques (Wikimedia Commons)", "Moscheen (Wikimedia Commons)"),
+                "links" to Tri("روابط الصور الخاصة", "Personal image links", "Eigene Bildlinks"))),
+        FText("photoLinks", gPhoto, Tri("حتى 10 روابط صور HTTPS عامة، مفصولة بمسافة", "Up to 10 public HTTPS image URLs separated by spaces", "Bis zu 10 öffentliche HTTPS-Bildlinks, durch Leerzeichen getrennt"), "", PhotoPolicy.MAX_LINK_TEXT),
+        FInt("photoMinutes", gPhoto, Tri("تبديل الصورة كل", "Change photo every", "Bildwechsel alle"), 30, 5, 720, 5, "min"),
+        FInt("photoDim", gPhoto, Tri("تعتيم الصورة", "Photo dimming", "Bildabdunklung"), 55, 35, 85, 5, "%"),
 
         // Occasions (estimated civil Hijri dates) and exact mosque prayer counters.
         FBool("showOccasionStrip", gOccasions, Tri("إظهار شريط المناسبات والعدّادات", "Show occasions and countdowns", "Anlässe und Countdowns anzeigen"), true),
@@ -144,7 +156,7 @@ object Schema {
         is FBool -> if (raw == "true" || raw == "false") raw else null
         is FColor -> if (Regex("^#[0-9a-fA-F]{6}$").matches(raw)) raw.uppercase() else null
         is FChoice -> if (f.options.any { it.first == raw }) raw else null
-        is FText -> raw.take(300)
+        is FText -> raw.take(f.maxLength)
         is FEvents -> PersonalOccasions.decode(raw)?.let { PersonalOccasions.encode(it) }
     }
 
@@ -253,7 +265,7 @@ object Settings {
                 is FInt -> { o.put("type", "int"); o.put("min", f.min); o.put("max", f.max); o.put("step", f.step); o.put("unit", f.unit) }
                 is FBool -> o.put("type", "bool")
                 is FColor -> o.put("type", "color")
-                is FText -> o.put("type", "text")
+                is FText -> { o.put("type", "text"); o.put("maxLength", f.maxLength) }
                 is FEvents -> { o.put("type", "events"); o.put("maxEvents", PersonalOccasions.MAX_EVENTS); o.put("maxTitle", PersonalOccasions.MAX_TITLE) }
                 is FChoice -> {
                     o.put("type", "choice")
