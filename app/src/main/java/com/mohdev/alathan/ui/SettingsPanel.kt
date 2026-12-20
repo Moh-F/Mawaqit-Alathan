@@ -45,6 +45,8 @@ import com.mohdev.alathan.core.FBool
 import com.mohdev.alathan.core.FChoice
 import com.mohdev.alathan.core.FColor
 import com.mohdev.alathan.core.FInt
+import com.mohdev.alathan.core.FEvents
+import com.mohdev.alathan.data.PersonalOccasions
 import com.mohdev.alathan.core.FText
 import com.mohdev.alathan.core.Field
 import com.mohdev.alathan.core.LanServer
@@ -81,7 +83,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         var firstDone = false
         for (f in Schema.fields) {
             if (f.group != g) { g = f.group; add(Item.Header(f.group.get(lang))) }
-            val isFirst = !firstDone && f !is FText
+            val isFirst = !firstDone && f !is FText && f !is FEvents
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
             if (f.key == "lanServer" && LanServer.url.isNotEmpty()) add(Item.Info("${Names.lanOpen.get(lang)}\n${LanServer.url}"))
         }
@@ -152,6 +154,16 @@ private fun ActionRow(label: String, run: () -> Unit) {
 @Composable
 private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
     val label = f.label.get(lang)
+    if (f is FEvents) {
+        var open by remember { mutableStateOf(false) }
+        val count = PersonalOccasions.decode(Settings.str(f.key)).orEmpty().size
+        RowShell(modifier, { k -> if (isActivate(k)) { open = true; true } else false }) {
+            Text(label, color = Fg, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("$count / ${PersonalOccasions.MAX_EVENTS} ›", color = Acc, fontSize = 15.sp)
+        }
+        if (open) PersonalOccasionsDialog(lang) { open = false }
+        return
+    }
     if (f is FText) {
         var focused by remember { mutableStateOf(false) }
         Column(modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
@@ -180,7 +192,7 @@ private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
                 val n = if (i < 0) 0 else (i + dir + p.size) % p.size
                 Settings.set(f.key, p[n])
             }
-            is FText -> return false
+            is FText, is FEvents -> return false
         }
         return true
     }
@@ -203,7 +215,7 @@ private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
             is FBool -> Text(if (value == "true") "● ON" else "○ OFF", color = if (value == "true") Acc else Mut, fontSize = 15.sp)
             is FChoice -> Text("‹ ${f.options.first { it.first == value }.second.get(lang)} ›", color = Acc, fontSize = 15.sp)
             is FInt -> Text("‹ $value${f.unit} ›", color = Acc, fontSize = 15.sp)
-            is FText -> {}
+            is FText, is FEvents -> {}
         }
     }
 }

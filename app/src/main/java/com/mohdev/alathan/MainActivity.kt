@@ -29,6 +29,16 @@ class MainActivity : AppCompatActivity() {
         setContent { AlathanRoot() }
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppState.isForeground = true
+    }
+
+    override fun onPause() {
+        AppState.isForeground = false
+        super.onPause()
+    }
+
     /** OK / Menu on TV remotes opens settings; phones use the visible settings control. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (isTvDevice) {

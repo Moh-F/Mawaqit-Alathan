@@ -32,6 +32,7 @@ import com.mohdev.alathan.core.Fmt
 import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.data.DatedPrayerRows
 import com.mohdev.alathan.data.NextPrayer
+import com.mohdev.alathan.data.PersonalOccasions
 import com.mohdev.alathan.data.Prayer
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -65,7 +66,10 @@ fun MainScreen() {
     val day = DatedPrayerRows.match(AppState.day, mosqueUrl, now)
     val tomorrowDay = DatedPrayerRows.match(AppState.tomorrow, mosqueUrl, now, 1)
     val adjustment = hijriAdjustment(day)
-    val occasions = occasionRows(now, lang, arabic, day, tomorrowDay, mosqueUrl, adjustment)
+    val personalRaw = Settings.str("personalOccasions")
+    val personalEvents = remember(personalRaw) { PersonalOccasions.decode(personalRaw).orEmpty() }
+    val occasions = occasionRows(now, lang, arabic, day, tomorrowDay, mosqueUrl, adjustment, personalEvents)
+    val reminder = rememberEveningReminder(day, mosqueUrl, adjustment, personalEvents, lang, arabic, h24)
     val allToday = day?.prayers.orEmpty()
     val today = allToday.filter { Settings.bool("showSunrise") || it.id != "sunrise" }
     val tomorrow = tomorrowDay?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
@@ -96,10 +100,10 @@ fun MainScreen() {
                 if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
                 weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
             } else if (compact) {
-                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment)
+                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
             } else {
-                Column(Modifier.fillMaxWidth().then(if (weather != null || occasions.isNotEmpty()) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment)
+                Column(Modifier.fillMaxWidth().then(if (weather != null || occasions.isNotEmpty() || reminder != null) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder)
                 }
             }
         }
@@ -220,13 +224,16 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int) {
+private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
         if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
-            if (occasions.isNotEmpty()) {
+            if (reminder != null) {
+                Spacer(Modifier.height(6.dp))
+                EveningReminderBanner(reminder, lang)
+            } else if (occasions.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 OccasionStrip(occasions, now, lang, false)
             }
@@ -256,10 +263,14 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
 }
 
 @Composable
-private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int) {
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
+        if (reminder != null) {
+            Spacer(Modifier.height(8.dp))
+            EveningReminderBanner(reminder, lang)
+        }
         Spacer(Modifier.height(8.dp))
         ClockBlock(now, lang, arabic, h24, true, adjustment = adjustment)
         Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))

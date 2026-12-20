@@ -20,11 +20,13 @@ import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.data.DayTimes
 import com.mohdev.alathan.data.DatedPrayerRows
 import com.mohdev.alathan.data.OccasionCalendar
+import com.mohdev.alathan.data.PersonalOccasion
+import com.mohdev.alathan.data.PersonalOccasions
 import java.util.Locale
 
 internal data class CountdownRow(val label: String, val value: String, val estimated: Boolean = false)
 
-private val eventNames = mapOf(
+internal val eventNames = mapOf(
     "ramadan" to Tri("رمضان", "Ramadan", "Ramadan"),
     "fitr" to Tri("عيد الفطر", "Eid al-Fitr", "Fest des Fastenbrechens"),
     "adha" to Tri("عيد الأضحى", "Eid al-Adha", "Opferfest"),
@@ -58,7 +60,7 @@ private fun duration(at: Long, now: Long): String {
     return String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
-internal fun occasionRows(now: Long, lang: String, arabic: Boolean, day: DayTimes?, tomorrow: DayTimes?, mosqueUrl: String, adjustment: Int): List<CountdownRow> {
+internal fun occasionRows(now: Long, lang: String, arabic: Boolean, day: DayTimes?, tomorrow: DayTimes?, mosqueUrl: String, adjustment: Int, personalEvents: List<PersonalOccasion>): List<CountdownRow> {
     if (!Settings.bool("showOccasionStrip")) return emptyList()
     fun tr(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
     fun digits(s: String) = Fmt.digits(s, arabic)
@@ -84,6 +86,20 @@ internal fun occasionRows(now: Long, lang: String, arabic: Boolean, day: DayTime
                 rows.add(CountdownRow(label, digits(duration(at, now))))
             }
         }
+    }
+    // Personal dates are explicitly entered by the user; no estimated calendar label.
+    for ((event, target) in PersonalOccasions.upcoming(personalEvents, now)) {
+        val seconds = ((target - now + 999L) / 1000L).coerceAtLeast(0L)
+        val days = seconds / 86_400L
+        val value = if (days == 0L) duration(target, now) else {
+            val label = when (lang) {
+                "ar" -> "$days يوم"
+                "de" -> "$days " + if (days == 1L) "Tag" else "Tage"
+                else -> "$days " + if (days == 1L) "day" else "days"
+            }
+            "$label · " + String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+        }
+        rows.add(CountdownRow(event.title, digits(value)))
     }
     for (event in OccasionCalendar.events) {
         if (!Settings.bool("occasion_${event.key}")) continue

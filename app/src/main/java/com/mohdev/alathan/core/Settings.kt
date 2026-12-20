@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 import androidx.core.os.LocaleListCompat
 import org.json.JSONObject
+import com.mohdev.alathan.data.PersonalOccasions
 import java.util.Locale
 
 /** Schema: ONE definition drives the TV settings panel AND the phone/browser control page. */
@@ -17,6 +18,7 @@ class FBool(key: String, group: Tri, label: Tri, val def: Boolean) : Field(key, 
 class FColor(key: String, group: Tri, label: Tri, val def: String) : Field(key, group, label)
 class FChoice(key: String, group: Tri, label: Tri, val def: String, val options: List<Pair<String, Tri>>) : Field(key, group, label)
 class FText(key: String, group: Tri, label: Tri, val def: String) : Field(key, group, label)
+class FEvents(key: String, group: Tri, label: Tri) : Field(key, group, label)
 
 object Schema {
     private val gContent = Tri("المحتوى", "Content", "Inhalt")
@@ -74,6 +76,11 @@ object Schema {
             listOf("auto" to Tri("تلقائي في رمضان (تقديري)", "Automatic in Ramadan (estimated)", "Automatisch im Ramadan (geschätzt)"),
                 "on" to Tri("معاينة", "Preview", "Vorschau"), "off" to Tri("متوقف", "Off", "Aus"))),
 
+        FEvents("personalOccasions", gOccasions, Tri("المناسبات الخاصة (بتوقيت الجهاز)", "Personal occasions (device local time)", "Eigene Anlässe (Gerätezeit)")),
+        FBool("eveningReminders", gOccasions, Tri("التذكير على الشاشة مساء اليوم السابق", "On-screen reminders on the previous evening", "Erinnerungen am Vorabend auf dem Bildschirm"), true),
+        FBool("remindPersonalOccasions", gOccasions, Tri("تذكير بالمناسبات الخاصة", "Remind about personal occasions", "An eigene Anlässe erinnern"), true),
+        FBool("remindMondayThursday", gOccasions, Tri("تذكير مساء الأحد والأربعاء", "Sunday and Wednesday evening reminders", "Erinnerungen am Sonntag- und Mittwochabend"), false),
+
         // Layout
         FChoice("layout", gLayout, Tri("شكل العرض", "Prayer layout", "Gebetszeiten-Layout"), "row",
             listOf("row" to Tri("صف أفقي", "Row", "Reihe"), "column" to Tri("قائمة عمودية", "List", "Liste"), "grid" to Tri("شبكة", "Grid", "Raster"))),
@@ -128,6 +135,7 @@ object Schema {
         is FColor -> f.def
         is FChoice -> f.def
         is FText -> f.def
+        is FEvents -> "[]"
     }
 
     /** Returns a valid value or null if the input must be rejected. */
@@ -137,6 +145,7 @@ object Schema {
         is FColor -> if (Regex("^#[0-9a-fA-F]{6}$").matches(raw)) raw.uppercase() else null
         is FChoice -> if (f.options.any { it.first == raw }) raw else null
         is FText -> raw.take(300)
+        is FEvents -> PersonalOccasions.decode(raw)?.let { PersonalOccasions.encode(it) }
     }
 
     /** Color palette the TV remote cycles through (any hex is possible from the phone page). */
@@ -187,6 +196,13 @@ object Settings {
         val f = Schema.get(key) ?: return false
         val v = Schema.sanitize(f, raw) ?: return false
         if (values[key] == v) return true
+        if (f is FEvents) {
+            // Validate newly entered wall-clock times in the device's timezone.
+            // Existing entries survive timezone changes; a skipped local hour never gets a guessed target.
+            val previous = PersonalOccasions.decode(values[key] ?: "[]").orEmpty().associateBy { it.id }
+            val edited = PersonalOccasions.decode(v) ?: return false
+            if (edited.any { previous[it.id]?.dateTime != it.dateTime && PersonalOccasions.target(it.dateTime) == null }) return false
+        }
         values[key] = v
         prefs.edit().putString(key, v).apply()
         when (key) {
@@ -238,6 +254,7 @@ object Settings {
                 is FBool -> o.put("type", "bool")
                 is FColor -> o.put("type", "color")
                 is FText -> o.put("type", "text")
+                is FEvents -> { o.put("type", "events"); o.put("maxEvents", PersonalOccasions.MAX_EVENTS); o.put("maxTitle", PersonalOccasions.MAX_TITLE) }
                 is FChoice -> {
                     o.put("type", "choice")
                     val opts = org.json.JSONArray()

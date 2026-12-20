@@ -12,6 +12,7 @@ object AppState {
     var day by mutableStateOf<DayTimes?>(null)
     var tomorrow by mutableStateOf<DayTimes?>(null)
     var update by mutableStateOf<UpdateInfo?>(null)
+    var isForeground by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
     var showLog by mutableStateOf(false)
     var loading by mutableStateOf(false)
