@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -80,6 +83,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     var status by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
+    var showFontLicenses by remember { mutableStateOf(false) }
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
@@ -90,6 +94,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             if (f.group != g) { g = f.group; add(Item.Header(f.group.get(lang))) }
             val isFirst = !firstDone && f !is FText && f !is FEvents
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
+            if (f.key == "numberFont") add(Item.Action(Tri("تراخيص الخطوط", "Font licenses", "Schriftlizenzen")) { showFontLicenses = true })
             if (f.key == "photoDim") {
                 add(Item.Info(photoStatusText(PhotoPanelState.status, lang)))
                 add(Item.Action(Tri("صورة جديدة الآن", "New photo now", "Neues Bild jetzt")) {
@@ -135,6 +140,19 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         }
     }
     photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
+    if (showFontLicenses) {
+        val licenseText = remember {
+            listOf("tajawal", "amiri").joinToString("\n\n") { name ->
+                ctx.assets.open("font_licenses/$name.txt").bufferedReader().use { it.readText() }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showFontLicenses = false },
+            title = { Text(Tri("تراخيص الخطوط", "Font licenses", "Schriftlizenzen").get(lang)) },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { Text(licenseText) } },
+            confirmButton = { TextButton(onClick = { showFontLicenses = false }) { Text(Names.close.get(lang)) } },
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },

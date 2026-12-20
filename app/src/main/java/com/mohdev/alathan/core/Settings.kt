@@ -42,6 +42,10 @@ object Schema {
         // Content
         FText("mosqueUrl", gContent, Tri("رابط المسجد على mawaqit.net", "Mosque page on mawaqit.net", "Moschee-Seite auf mawaqit.net"), ""),
         FBool("showSeconds", gContent, Tri("إظهار الثواني", "Show seconds", "Sekunden anzeigen"), true),
+        FBool("showClock", gContent, Tri("إظهار الساعة", "Show clock", "Uhr anzeigen"), true),
+        FBool("showMoon", gContent, Tri("إظهار مرحلة القمر التقريبية", "Show estimated moon phase", "Geschätzte Mondphase anzeigen"), true),
+        FBool("showTimesStatus", gContent, Tri("إظهار حالة تحميل مواقيت المسجد", "Show mosque times loaded status", "Ladestatus der Moscheezeiten anzeigen"), false),
+        FBool("showDeviceName", gContent, Tri("عرض طراز الجهاز محلياً", "Show device model locally", "Gerätemodell lokal anzeigen"), false),
         FBool("showHijri", gContent, Tri("إظهار التاريخ الهجري", "Show Hijri date", "Hidschri-Datum anzeigen"), true),
         FBool("showSunrise", gContent, Tri("إظهار الشروق", "Show sunrise", "Sonnenaufgang anzeigen"), true),
         FBool("showIqama", gContent, Tri("إظهار الإقامة", "Show iqama", "Iqama anzeigen"), true),
@@ -94,6 +98,15 @@ object Schema {
         FBool("remindMondayThursday", gOccasions, Tri("تذكير مساء الأحد والأربعاء", "Sunday and Wednesday evening reminders", "Erinnerungen am Sonntag- und Mittwochabend"), false),
 
         // Layout
+        FInt("boardScale", gLayout, Tri("تكبير واجهة العرض", "Board zoom", "Anzeigezoom"), 100, 60, 160, 5, "%"),
+        FChoice("sunrisePosition", gLayout, Tri("موضع الشروق والجمعة", "Sunrise and Friday placement", "Position von Sonnenaufgang und Freitag"), "clock",
+            listOf("clock" to Tri("بجانب الساعة", "Beside clock", "Neben der Uhr"),
+                "header" to Tri("أعلى الشاشة", "In header", "Im Kopfbereich"),
+                "cards" to Tri("الشروق مع الصلوات", "Sunrise with prayers", "Sonnenaufgang bei Gebeten"))),
+        FChoice("weatherPosition", gLayout, Tri("موضع الطقس", "Weather placement", "Wetterposition"), "clock",
+            listOf("clock" to Tri("مع الساعة", "With clock", "Bei der Uhr"), "bottom" to Tri("بعد الصلوات", "After prayers", "Nach Gebeten"))),
+        FChoice("occasionPosition", gLayout, Tri("موضع المناسبات", "Occasions placement", "Position der Anlässe"), "auto",
+            listOf("auto" to Tri("تلقائي", "Automatic", "Automatisch"), "header" to Tri("أعلى الشاشة", "In header", "Im Kopfbereich"), "bottom" to Tri("بعد الصلوات", "After prayers", "Nach Gebeten"))),
         FChoice("layout", gLayout, Tri("شكل العرض", "Prayer layout", "Gebetszeiten-Layout"), "row",
             listOf("row" to Tri("صف أفقي", "Row", "Reihe"), "column" to Tri("قائمة عمودية", "List", "Liste"), "grid" to Tri("شبكة", "Grid", "Raster"))),
         FChoice("headerAlign", gLayout, Tri("محاذاة الساعة", "Clock alignment", "Uhr-Ausrichtung"), "center",
@@ -106,6 +119,12 @@ object Schema {
         FInt("cardHeight", gLayout, Tri("ارتفاع البطاقة (0 = تلقائي)", "Card height (0 = auto)", "Kartenhöhe (0 = auto)"), 0, 0, 500, 10, "dp"),
 
         // Sizes
+        FChoice("boardFont", gSizes, Tri("خط النصوص", "Board text font", "Anzeigeschrift"), "tajawal",
+            listOf("tajawal" to Tri("تجوال", "Tajawal", "Tajawal"), "amiri" to Tri("أميري", "Amiri", "Amiri"), "system" to Tri("خط النظام", "System font", "Systemschrift"))),
+        FChoice("numberFont", gSizes, Tri("خط الأوقات والأرقام", "Time and number font", "Schrift für Zeiten und Zahlen"), "tajawal",
+            listOf("tajawal" to Tri("تجوال", "Tajawal", "Tajawal"), "amiri" to Tri("أميري", "Amiri", "Amiri"), "system" to Tri("خط النظام", "System font", "Systemschrift"), "mono" to Tri("ثابت العرض", "Monospace", "Festbreitenschrift"))),
+        FInt("moonScale", gSizes, Tri("حجم القمر", "Moon size", "Mondgröße"), 100, 40, 250, 10, "%"),
+        FInt("moonGlow", gSizes, Tri("توهج القمر", "Moon glow", "Mondschein"), 45, 0, 100, 5, "%"),
         FInt("clockSize", gSizes, Tri("حجم الساعة", "Clock size", "Uhrgröße"), 180, 30, 320, 4, "sp"),
         FInt("dateSize", gSizes, Tri("حجم التاريخ", "Date size", "Datumsgröße"), 32, 12, 90, 2, "sp"),
         FInt("countdownSize", gSizes, Tri("حجم العد التنازلي", "Countdown size", "Countdown-Größe"), 48, 12, 140, 2, "sp"),
