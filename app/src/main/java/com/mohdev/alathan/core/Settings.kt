@@ -20,6 +20,7 @@ class FText(key: String, group: Tri, label: Tri, val def: String) : Field(key, g
 
 object Schema {
     private val gContent = Tri("المحتوى", "Content", "Inhalt")
+    private val gOccasions = Tri("المناسبات والعدّادات", "Occasions & countdowns", "Anlässe & Countdowns")
     private val gWeather = Tri("الطقس", "Weather", "Wetter")
     private val gLayout = Tri("التخطيط والمسافات", "Layout & spacing", "Layout & Abstände")
     private val gSizes = Tri("أحجام الخطوط", "Font sizes", "Schriftgrößen")
@@ -50,6 +51,28 @@ object Schema {
         // Optional weather — location entered by the user; no location permissions.
         FBool("showWeather", gWeather, Tri("إظهار الطقس (يرسل الموقع المدخل إلى Open-Meteo)", "Show weather (sends entered location to Open-Meteo)", "Wetter anzeigen (sendet eingegebenen Ort an Open-Meteo)"), false),
         FText("weatherLocation", gWeather, Tri("المدينة، رمز الدولة (مثال: Berlin, DE) أو خط العرض، خط الطول", "City, country code (e.g. Berlin, DE) or latitude, longitude", "Ort, Ländercode (z. B. Berlin, DE) oder Breitengrad, Längengrad"), ""),
+
+        // Occasions (estimated civil Hijri dates) and exact mosque prayer counters.
+        FBool("showOccasionStrip", gOccasions, Tri("إظهار شريط المناسبات والعدّادات", "Show occasions and countdowns", "Anlässe und Countdowns anzeigen"), true),
+        FBool("occasion_ramadan", gOccasions, Tri("رمضان", "Ramadan", "Ramadan"), true),
+        FBool("occasion_fitr", gOccasions, Tri("عيد الفطر", "Eid al-Fitr", "Fest des Fastenbrechens"), true),
+        FBool("occasion_adha", gOccasions, Tri("عيد الأضحى", "Eid al-Adha", "Opferfest"), true),
+        FBool("occasion_dhul10", gOccasions, Tri("العشر من ذي الحجة", "First ten days of Dhul Hijjah", "Erste zehn Tage des Dhul-Hiddscha"), true),
+        FBool("occasion_arafah", gOccasions, Tri("يوم عرفة", "Day of Arafah", "Tag von Arafat"), true),
+        FBool("occasion_hijriNewYear", gOccasions, Tri("رأس السنة الهجرية", "Hijri new year", "Islamisches Neujahr"), true),
+        FBool("occasion_ashura", gOccasions, Tri("عاشوراء", "Ashura", "Aschura"), true),
+        FBool("occasion_last10", gOccasions, Tri("العشر الأواخر من رمضان", "Last ten days of Ramadan", "Letzte zehn Tage des Ramadan"), true),
+        FBool("occasion_whiteDays", gOccasions, Tri("الأيام البيض", "White days", "Weiße Tage"), true),
+        FBool("showFajrCounter", gOccasions, Tri("عدّاد الفجر", "Fajr countdown", "Fadschr-Countdown"), true),
+        FBool("showMaghribCounter", gOccasions, Tri("عدّاد المغرب", "Maghrib countdown", "Maghrib-Countdown"), true),
+        FBool("prayerCountersRamadanOnly", gOccasions, Tri("عدادا الفجر والمغرب في رمضان فقط", "Fajr and Maghrib countdowns only in Ramadan", "Fadschr- und Maghrib-Countdown nur im Ramadan"), true),
+        FInt("occasionWindow", gOccasions, Tri("إظهار المناسبات القريبة قبلها بـ", "Show upcoming occasions within", "Anlässe anzeigen innerhalb von"), 10, 1, 60, 1, "d"),
+        FChoice("hijriCorrection", gOccasions, Tri("تصحيح التقويم الهجري التقديري", "Estimated Hijri calendar adjustment", "Korrektur des geschätzten Hidschri-Kalenders"), "auto",
+            listOf("auto" to Tri("من المسجد إن توفر", "From mosque if available", "Von der Moschee, falls verfügbar")) +
+                (-2..2).map { it.toString() to Tri(it.toString(), it.toString(), it.toString()) }),
+        FChoice("ramadanMode", gOccasions, Tri("وضع عرض عدّاد الصيام", "Fasting countdown display", "Anzeige des Fasten-Countdowns"), "auto",
+            listOf("auto" to Tri("تلقائي في رمضان (تقديري)", "Automatic in Ramadan (estimated)", "Automatisch im Ramadan (geschätzt)"),
+                "on" to Tri("معاينة", "Preview", "Vorschau"), "off" to Tri("متوقف", "Off", "Aus"))),
 
         // Layout
         FChoice("layout", gLayout, Tri("شكل العرض", "Prayer layout", "Gebetszeiten-Layout"), "row",

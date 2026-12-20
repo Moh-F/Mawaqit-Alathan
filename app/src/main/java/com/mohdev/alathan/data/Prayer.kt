@@ -8,10 +8,13 @@ data class Prayer(val id: String, val time: String, val iqama: String?)
 data class DayTimes(
     val date: String, val prayers: List<Prayer>, val source: String, val mosque: String?,
     val jumua: String?, val fetchedAt: Long, val mosqueUrl: String, val stale: Boolean = false,
+    val hijriAdjustment: Int? = null, val imsakBeforeFajr: Int? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("date", date).put("source", source).put("mosque", mosque ?: JSONObject.NULL)
         .put("jumua", jumua ?: JSONObject.NULL).put("fetchedAt", fetchedAt).put("mosqueUrl", mosqueUrl)
+        .put("hijriAdjustment", hijriAdjustment ?: JSONObject.NULL)
+        .put("imsakBeforeFajr", imsakBeforeFajr ?: JSONObject.NULL)
         .put("prayers", JSONArray().also { a ->
             prayers.forEach { a.put(JSONObject().put("id", it.id).put("time", it.time).put("iqama", it.iqama ?: JSONObject.NULL)) }
         })
@@ -29,7 +32,9 @@ data class DayTimes(
             return DayTimes(o.getString("date"), list, "mawaqit",
                 if (o.isNull("mosque")) null else o.getString("mosque"),
                 if (o.isNull("jumua")) null else o.getString("jumua"),
-                o.optLong("fetchedAt", 0L), mosqueUrl)
+                o.optLong("fetchedAt", 0L), mosqueUrl,
+                hijriAdjustment = o.opt("hijriAdjustment")?.toString()?.toIntOrNull()?.takeIf { it in -2..2 },
+                imsakBeforeFajr = o.opt("imsakBeforeFajr")?.toString()?.toIntOrNull()?.takeIf { it in 1..60 })
         }
     }
 }

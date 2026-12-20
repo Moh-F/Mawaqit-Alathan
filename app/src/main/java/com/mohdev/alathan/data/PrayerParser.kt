@@ -3,6 +3,7 @@ package com.mohdev.alathan.data
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 
 object PrayerParser {
     fun normTime(s: String?): String? {
@@ -10,7 +11,7 @@ object PrayerParser {
         val h = m.groupValues[1].toInt()
         val mi = m.groupValues[2].toInt()
         if (h > 23 || mi > 59) return null
-        return "%02d:%02d".format(h, mi)
+        return String.format(Locale.US, "%02d:%02d", h, mi)
     }
     private fun minuteOf(hhmm: String): Int {
         val (h, m) = hhmm.split(":").map { it.toInt() }
@@ -19,7 +20,7 @@ object PrayerParser {
     private fun addMinutes(hhmm: String, plus: Int): String {
         val (h, m) = hhmm.split(":").map { it.toInt() }
         val total = ((h * 60 + m + plus) % 1440 + 1440) % 1440
-        return "%02d:%02d".format(total / 60, total % 60)
+        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
     /** Relative iqama values are converted only when supplied by the mosque's iqama calendar. */
     fun iqamaFor(prayerTime: String, v: String?): String? {
@@ -80,6 +81,10 @@ object PrayerParser {
             Prayer("isha", rowTimes[4], iqAt(4)))
         val name = conf.optString("name", "").ifBlank { conf.optString("label", "") }.ifBlank { null }
         val jumua = normTime(conf.optString("jumua", ""))
-        return DayTimes(date, prayers, "mawaqit", name, jumua, now, mosqueUrl)
+        // Optional mosque-supplied calendar metadata; never alters any prayer row.
+        val hijri = conf.opt("hijriAdjustment")?.toString()?.toIntOrNull()?.takeIf { it in -2..2 }
+        val imsak = conf.opt("imsakNbMinBeforeFajr")?.toString()?.toIntOrNull()?.takeIf { it in 1..60 }
+        return DayTimes(date, prayers, "mawaqit", name, jumua, now, mosqueUrl,
+            hijriAdjustment = hijri, imsakBeforeFajr = imsak)
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohdev.alathan.core.Fmt
 import com.mohdev.alathan.core.Settings
+import com.mohdev.alathan.data.DatedPrayerRows
 import com.mohdev.alathan.data.NextPrayer
 import com.mohdev.alathan.data.Prayer
 import kotlinx.coroutines.delay
@@ -59,11 +60,16 @@ fun MainScreen() {
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
     val weather = rememberWeather(lang)
-    val day = AppState.day
+    val mosqueUrl = Settings.str("mosqueUrl").trim()
+    // Never use yesterday's row after midnight or another mosque's row during a settings change.
+    val day = DatedPrayerRows.match(AppState.day, mosqueUrl, now)
+    val tomorrowDay = DatedPrayerRows.match(AppState.tomorrow, mosqueUrl, now, 1)
+    val adjustment = hijriAdjustment(day)
+    val occasions = occasionRows(now, lang, arabic, day, tomorrowDay, mosqueUrl, adjustment)
     val allToday = day?.prayers.orEmpty()
     val today = allToday.filter { Settings.bool("showSunrise") || it.id != "sunrise" }
-    val tomorrow = AppState.tomorrow?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
-    val next = NextPrayer.compute(today, tomorrow.takeIf { AppState.tomorrow?.date != null }, now)
+    val tomorrow = tomorrowDay?.prayers?.filter { Settings.bool("showSunrise") || it.id != "sunrise" }.orEmpty()
+    val next = if (day != null) NextPrayer.compute(today, tomorrow.takeIf { tomorrowDay != null }, now) else null
     val list = if (next?.tomorrow == true) tomorrow else today
     val nextPrayer = next?.let { list.getOrNull(it.index) }
 
@@ -87,12 +93,13 @@ fun MainScreen() {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = Settings.color("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
                 }
+                if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
                 weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
             } else if (compact) {
-                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather)
+                CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment)
             } else {
-                Column(Modifier.fillMaxWidth().then(if (weather != null) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather)
+                Column(Modifier.fillMaxWidth().then(if (weather != null || occasions.isNotEmpty()) Modifier.verticalScroll(rememberScrollState()) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+                    WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment)
                 }
             }
         }
@@ -213,18 +220,22 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?) {
+private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
         if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
         Column(Modifier.weight(1f).padding(horizontal = 24.dp), horizontalAlignment = Alignment.End) {
             Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 40).sp)
+            if (occasions.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                OccasionStrip(occasions, now, lang, false)
+            }
         }
         jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic)) }
     }
     Spacer(Modifier.height(24.dp))
     if (weather == null) {
-        ClockBlock(now, lang, arabic, h24, false)
+        ClockBlock(now, lang, arabic, h24, false, adjustment = adjustment)
     } else {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth = (maxWidth * .30f).coerceIn(200.dp, 300.dp)
@@ -232,7 +243,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
             val clockLimit = (clockWidth.value / if (h24) 5.3f else 6.7f).toInt().coerceIn(30, 190)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.weight(1f)) { ClockBlock(now, lang, arabic, h24, false, clockLimit) }
+                Box(Modifier.weight(1f)) { ClockBlock(now, lang, arabic, h24, false, clockLimit, adjustment) }
                 WeatherCard(weather, lang, arabic, now, Modifier.width(cardWidth))
             }
         }
@@ -245,12 +256,12 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
 }
 
 @Composable
-private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?) {
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Text((mosque ?: "Mawaqit") + if (AppState.day?.stale == true) " · ${Names.stale.get(lang)}" else "", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(dateLine(now, lang, arabic), color = Settings.color("mutedColor"), fontSize = Settings.int("dateSize").coerceIn(12, 28).sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        ClockBlock(now, lang, arabic, h24, true)
+        ClockBlock(now, lang, arabic, h24, true, adjustment = adjustment)
         Spacer(Modifier.height(Settings.int("headerGap").coerceIn(0, 48).dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (Settings.bool("showSunrise")) today.firstOrNull { it.id == "sunrise" }?.time?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic)) }
@@ -260,6 +271,10 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         if (Settings.bool("showCountdown") && next != null && target != null) NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
         PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true)
+        if (occasions.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            OccasionStrip(occasions, now, lang, true)
+        }
         weather?.let {
             Spacer(Modifier.height(16.dp))
             WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
@@ -269,7 +284,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
 }
 
 @Composable
-private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, wideLimit: Int = 190) {
+private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, wideLimit: Int = 190, adjustment: Int = 0) {
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val minute = cal.get(Calendar.MINUTE)
@@ -289,9 +304,7 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (Settings.bool("showHijri")) {
-                hijriLine(now, lang, arabic)?.let {
-                    Text(it, color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = textAlign)
-                }
+                Text(estimatedHijriLine(now, lang, arabic, adjustment), color = Gold, fontSize = if (compact) Settings.int("dateSize").coerceIn(12, 24).sp else Settings.int("dateSize").coerceIn(18, 40).sp, textAlign = textAlign)
             }
             Spacer(Modifier.width(12.dp))
             MoonBadge(now, lang)
@@ -301,11 +314,6 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
 
 private fun dateLine(now: Long, lang: String, arabic: Boolean) =
     Fmt.digits(SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag(lang)).format(Date(now)), arabic)
-
-private fun hijriLine(now: Long, lang: String, arabic: Boolean): String? = runCatching {
-    val f = android.icu.text.SimpleDateFormat("d MMMM y", android.icu.util.ULocale("$lang@calendar=islamic-umalqura"))
-    Fmt.digits(f.format(Date(now)), arabic) + if (lang == "ar") " هـ" else " AH"
-}.getOrNull()
 
 @Composable
 private fun InfoPill(label: String, value: String) {
