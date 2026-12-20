@@ -11,6 +11,8 @@ import com.mohdev.alathan.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -32,6 +34,7 @@ internal object PhotoRepository {
     private const val CACHE_FILE = "board_photo_v1.bin"
     private const val META_LIMIT = 32_768
     private val cacheLock = Any()
+    private val downloadMutex = Mutex()
     private const val RETRY_MS = 120_000L
     private val ua = "MawaqitAlathan/${BuildConfig.VERSION_NAME} (https://github.com/Moh-F/Mawaqit-Alathan)"
 
@@ -68,26 +71,28 @@ internal object PhotoRepository {
         }.getOrNull()
     }
 
-    suspend fun next(ctx: Context, source: String, links: List<String>, previous: String?): PhotoFrame = withContext(Dispatchers.IO) {
-        val candidate = if (source == "links") {
-            val alternatives = links.filterNot { it == previous }.ifEmpty { links }
-            val link = alternatives.randomOrNull() ?: error("no links")
-            val host = PhotoPolicy.httpsUri(link)?.host ?: error("invalid link")
-            PhotoCandidate(link, PhotoCredit(title = "", customHost = host))
-        } else {
-            wikiPick(source, previous)
+    suspend fun next(ctx: Context, source: String, links: List<String>, previous: String?): PhotoFrame = downloadMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val candidate = if (source == "links") {
+                val alternatives = links.filterNot { it == previous }.ifEmpty { links }
+                val link = alternatives.randomOrNull() ?: error("no links")
+                val host = PhotoPolicy.httpsUri(link)?.host ?: error("invalid link")
+                PhotoCandidate(link, PhotoCredit(title = "", customHost = host))
+            } else {
+                wikiPick(source, previous)
+            }
+            val allowed = if (source == "links") null else setOf("upload.wikimedia.org")
+            val bytes = read(candidate.imageUrl, PhotoPolicy.MAX_IMAGE_BYTES, allowed, true)
+            coroutineContext.ensureActive()
+            val frame = PhotoFrame(decode(bytes), candidate, System.currentTimeMillis())
+            coroutineContext.ensureActive()
+            // Cache failure must not discard an otherwise valid displayed image.
+            runCatching { save(ctx, key(source, links), frame, bytes) }
+            frame
         }
-        val allowed = if (source == "links") null else setOf("upload.wikimedia.org")
-        val bytes = read(candidate.imageUrl, PhotoPolicy.MAX_IMAGE_BYTES, allowed, true)
-        coroutineContext.ensureActive()
-        val frame = PhotoFrame(decode(bytes), candidate, System.currentTimeMillis())
-        coroutineContext.ensureActive()
-        // Cache failure must not discard an otherwise valid displayed image.
-        runCatching { save(ctx, key(source, links), frame, bytes) }
-        frame
     }
 
-    private fun wikiPick(source: String, previous: String?): PhotoCandidate {
+    private suspend fun wikiPick(source: String, previous: String?): PhotoCandidate {
         val search = when (source) {
             "nature" -> "landscape"
             "islamic" -> "mosque"
@@ -113,10 +118,11 @@ internal object PhotoRepository {
     }
 
     /** TLS verification remains Android's default. No credentials, cross-protocol redirects or LAN addresses. */
-    private fun read(raw: String, limit: Int, allowedHosts: Set<String>?, image: Boolean): ByteArray {
+    private suspend fun read(raw: String, limit: Int, allowedHosts: Set<String>?, image: Boolean): ByteArray {
         var current = raw
         val deadline = SystemClock.elapsedRealtime() + 25_000L
         repeat(3) {
+            coroutineContext.ensureActive()
             check(SystemClock.elapsedRealtime() < deadline)
             val uri = PhotoPolicy.httpsUri(current) ?: error("invalid URL")
             val host = uri.host.lowercase(Locale.ROOT)
@@ -146,6 +152,7 @@ internal object PhotoRepository {
                 c.inputStream.use { input ->
                     val buffer = ByteArray(16_384)
                     while (true) {
+                        coroutineContext.ensureActive()
                         check(SystemClock.elapsedRealtime() < deadline)
                         val n = input.read(buffer)
                         if (n < 0) break
