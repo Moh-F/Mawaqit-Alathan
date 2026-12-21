@@ -104,6 +104,36 @@ class PhotoPolicyTest {
         assertTrue(result.summary().contains("pages=6 eligible=1"))
     }
 
+    @Test fun capturedCommonsResponsesAcceptNewThumbnailDomainWithRealCredits() {
+        // Trimmed metadata captured by Moh from two live queries on 2026-12-21.
+        // No network access or Android HTML implementation is required for this regression.
+        for ((file, count) in listOf("commons-search-2026-12-21.json" to 10, "commons-title-2026-12-21.json" to 1)) {
+            val json = javaClass.getResourceAsStream("/$file")!!.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+            val result = PhotoPolicy.inspectWikiCandidates(json) { it.replace(Regex("<[^>]+>"), "") }
+            assertEquals(result.summary(), count, result.pages)
+            assertEquals(result.summary(), count, result.candidates.size)
+            assertTrue(result.rejected.isEmpty())
+            for (candidate in result.candidates) {
+                val host = PhotoPolicy.httpsUri(candidate.imageUrl)?.host
+                assertEquals("thumb.wikimedia.org", host)
+                assertTrue(host != null && host in PhotoPolicy.WIKI_IMAGE_HOSTS)
+                assertTrue(PhotoPolicy.validWikiCredit(candidate.credit))
+            }
+        }
+    }
+
+    @Test fun onlyExactWikimediaImageHostsAreAllowed() {
+        val pages = JSONArray()
+            .put(page(thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Test.jpg/1280px-Test.jpg"))
+            .put(page(thumb = "https://thumb.wikimedia.org.example.com/Test.jpg"))
+            .put(page(thumb = "https://commons.wikimedia.org/Test.jpg"))
+            .put(page(thumb = "https://thumb.wikimedia.org@evil.example.com/Test.jpg"))
+        val result = PhotoPolicy.inspectWikiCandidates(JSONObject().put("query", JSONObject().put("pages", pages))) { it }
+        assertEquals(1, result.candidates.size)
+        assertEquals(mapOf("image-url" to 3), result.rejected)
+        assertEquals(setOf("upload.wikimedia.org", "thumb.wikimedia.org"), PhotoPolicy.WIKI_IMAGE_HOSTS)
+    }
+
     @Test fun sampleSizeBoundsLargePhotosAndRejectsUnreasonableDimensions() {
         assertEquals(1, PhotoPolicy.sampleSize(1920, 1080))
         assertEquals(2, PhotoPolicy.sampleSize(4000, 2500))

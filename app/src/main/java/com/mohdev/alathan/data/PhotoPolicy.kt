@@ -27,6 +27,10 @@ internal object PhotoPolicy {
     const val MAX_JSON_BYTES = 1024 * 1024
     const val MAX_DECODE_PIXELS = 3_000_000L
     const val MAX_EDGE = 2048
+    // Commons now advertises thumbnails on thumb.wikimedia.org (T427465).
+    // Keep an exact shared allowlist for selection, redirects, and persisted frames.
+    val WIKI_IMAGE_HOSTS = setOf("upload.wikimedia.org", "thumb.wikimedia.org")
+    private val WIKI_ORIGINAL_HOSTS = setOf("upload.wikimedia.org")
     private val wikiLicense = Regex("CC BY(-SA)? (2\\.0|2\\.5|3\\.0|4\\.0)")
 
     /** Require HTTPS, no embedded credentials, nonstandard ports, or local-only names. */
@@ -141,12 +145,11 @@ internal object PhotoPolicy {
             val h = ii.optInt("height", 0)
             if (w < 1600 || h <= 0 || w.toLong() * 5 < h.toLong() * 6) return@mapNotNull reject("dimensions")
             if (ii.optString("mime") !in setOf("image/jpeg", "image/png", "image/webp")) return@mapNotNull reject("mime")
-            val hosts = setOf("upload.wikimedia.org")
-            val thumb = canonicalHttps(ii.optString("thumburl"), hosts)
+            val thumb = canonicalHttps(ii.optString("thumburl"), WIKI_IMAGE_HOSTS)
             // A missing thumbnail is not fatal for a raster original that fits both download
             // and decode budgets. Do not select an unbounded or untrusted original.
             val url = thumb ?: ii.optLong("size", 0).takeIf { it in 1L..MAX_IMAGE_BYTES.toLong() && sampleSize(w, h) != null }
-                ?.let { canonicalHttps(ii.optString("url"), hosts) }
+                ?.let { canonicalHttps(ii.optString("url"), WIKI_ORIGINAL_HOSTS) }
                 ?: return@mapNotNull reject("image-url")
             val meta = ii.optJSONObject("extmetadata") ?: return@mapNotNull reject("metadata")
             fun value(name: String) = meta.optJSONObject(name)?.optString("value").orEmpty()

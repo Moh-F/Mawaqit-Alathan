@@ -90,7 +90,7 @@ internal object PhotoRepository {
             val candidate = PhotoCandidate(json.getString("imageUrl"), credit)
             val host = PhotoPolicy.httpsUri(candidate.imageUrl)?.host ?: error("cache host")
             require(if (credit.isCustom) host.equals(credit.customHost, true)
-                else host.equals("upload.wikimedia.org", true) && PhotoPolicy.validWikiCredit(credit))
+                else host.lowercase(Locale.ROOT) in PhotoPolicy.WIKI_IMAGE_HOSTS && PhotoPolicy.validWikiCredit(credit))
             val fetchedAt = json.getLong("fetchedAt")
             require(fetchedAt > 0L)
             PhotoFrame(decode(bytes), candidate, fetchedAt)
@@ -106,7 +106,7 @@ internal object PhotoRepository {
                     PhotoCandidate(link, PhotoCredit(title = "", customHost = host))
                 }
             } else wikiChoices(source, previous)
-            val allowed = if (source == "links") null else setOf("upload.wikimedia.org")
+            val allowed = if (source == "links") null else PhotoPolicy.WIKI_IMAGE_HOSTS
             var failure: Exception? = null
             for (candidate in candidates.take(3)) {
                 try {

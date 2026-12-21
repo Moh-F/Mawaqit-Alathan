@@ -91,3 +91,7 @@
 
 ### 2026-12-21 — Commons device log follow-up
 - Generic legacy photo log shows no eligible images, not proof of network failure or the precise rejection criterion. Exact reviewed Commons seed titles are tried on initial fetch; discovery remains available and metadata/licenses are verified live. Added response-shape handling, narrow known-host URL normalization, bounded original fallback and rejection-count diagnostics without logging URLs. Original local fallback remains available. No prayer-source/signature changes, draft PR #19; verify TV download and visual acceptance before merge.
+
+
+### 2026-12-21 — Wikimedia root cause confirmed
+- Both raw Commons API responses supplied by Moh (10 search results and 1 exact title) contain valid credits and thumbnails on Wikimedia's official new `thumb.wikimedia.org` domain. Previous host policy accepted only `upload.wikimedia.org`. Updated shared exact allowlist for candidate selection, downloads/redirects and cache; originals stay restricted to the original host. Added regression fixtures from the public metadata and deceptive-host tests. No prayer source, settings, signing, production release or other project changes. Device validation still required; draft PR #19 remains unmerged.
