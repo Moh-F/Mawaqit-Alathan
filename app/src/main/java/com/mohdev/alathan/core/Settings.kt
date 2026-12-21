@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 import androidx.core.os.LocaleListCompat
 import org.json.JSONObject
+import com.mohdev.alathan.BuildConfig
 import com.mohdev.alathan.data.PersonalOccasions
 import com.mohdev.alathan.data.PhotoPolicy
 import java.util.Locale
@@ -155,7 +156,7 @@ object Schema {
             listOf("prompt" to Tri("اسألني", "Ask me", "Nachfragen"), "auto" to Tri("نزّل تلقائياً ثم اسأل", "Auto-download, then ask", "Auto-Download, dann fragen"))),
         FBool("lanServer", gSystem, Tri("التحكم من الهاتف وسجل الأخطاء (الشبكة المحلية)", "Phone control & log viewer (LAN)", "Handy-Steuerung & Log (LAN)"), false),
         FBool("stats", gSystem, Tri("إحصاءات مجهولة وتقارير الأخطاء (بدون بيانات شخصية)", "Anonymous statistics and error reports (no personal data)", "Anonyme Statistik und Fehlerberichte (keine persönlichen Daten)"), true),
-    )
+    ).filterNot { BuildConfig.DEBUG && it.key in setOf("checkUpdates", "updateMode", "stats") }
 
     private val byKey = fields.associateBy { it.key }
     fun get(key: String): Field? = byKey[key]

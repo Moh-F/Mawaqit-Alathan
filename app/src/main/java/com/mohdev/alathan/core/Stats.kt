@@ -76,7 +76,7 @@ object Stats {
 
     /** sends the error reports waiting on the device (kept until the dashboard accepted them) */
     fun sendReports(ctx: Context) {
-        if (!Settings.bool("stats")) return
+        if (BuildConfig.DEBUG || !Settings.bool("stats")) return
         val pending = AppLog.pendingReports()
         if (pending.isEmpty()) return
         val arr = JSONArray()
@@ -87,13 +87,13 @@ object Stats {
 
     /** errors are collected for a minute (one request for a burst of errors), then sent */
     @Synchronized fun reportSoon(ctx: Context) {
-        if (reportJob?.isActive == true) return
+        if (BuildConfig.DEBUG || reportJob?.isActive == true) return
         val app = ctx.applicationContext
         reportJob = scope.launch { delay(60_000); sendReports(app) }
     }
 
     suspend fun ping(ctx: Context, lang: String) = withContext(Dispatchers.IO) {
-        if (!Settings.bool("stats")) return@withContext
+        if (BuildConfig.DEBUG || !Settings.bool("stats")) return@withContext
         runCatching {
             val body = device(ctx).put("lang", lang).put("errors", AppLog.errorCount)
             val answer = post("/v1/ping", body) ?: return@runCatching

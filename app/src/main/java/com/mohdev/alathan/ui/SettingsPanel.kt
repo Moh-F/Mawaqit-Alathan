@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mohdev.alathan.BuildConfig
 import com.mohdev.alathan.core.AppLog
 import com.mohdev.alathan.core.FBool
 import com.mohdev.alathan.core.FChoice
@@ -111,12 +112,16 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         }
         add(Item.Header(Names.settings.get(lang)))
         add(Item.Action(Names.reload) { scope.launch { AppState.refreshTimes(ctx); status = Names.done.get(lang) } })
-        add(Item.Action(Names.checkUpdate) {
-            scope.launch {
-                val u = Updater.check(ctx, ignoreSnooze = true)
-                if (u != null) AppState.update = u else status = Names.upToDate.get(lang)
-            }
-        })
+        if (!BuildConfig.DEBUG) {
+            add(Item.Action(Names.checkUpdate) {
+                scope.launch {
+                    val u = Updater.check(ctx, ignoreSnooze = true)
+                    if (u != null) AppState.update = u else status = Names.upToDate.get(lang)
+                }
+            })
+        } else {
+            add(Item.Info(Tri("نسخة اختبار مستقلة: التحديثات المنشورة والإحصاءات وتقارير الأعطال عن بعد معطلة.", "Isolated test build: production updates, analytics and remote crash reports are disabled.", "Separate Testversion: Produktionsupdates, Analysen und externe Fehlerberichte sind deaktiviert.").get(lang)))
+        }
         add(Item.Action(Names.viewLog) { AppState.showLog = true })
         add(Item.Action(Names.clearLog) { AppLog.clear(); status = Names.done.get(lang) })
         add(Item.Action(Names.reset) { confirmReset = true })

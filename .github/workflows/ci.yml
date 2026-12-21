@@ -15,7 +15,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: '8.10.2' }
       - name: Unit tests, lint, debug build
-        run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: gradle testDebugUnitTest lintDebug assembleDebug -PversionCode=${{ github.run_number }} --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -23,3 +23,8 @@ jobs:
           path: |
             app/build/reports/**
             app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mawaqit-Alathan-test-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

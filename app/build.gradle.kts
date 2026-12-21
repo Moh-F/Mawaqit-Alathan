@@ -43,6 +43,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Side-by-side testing must never replace a user's signed release installation.
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
