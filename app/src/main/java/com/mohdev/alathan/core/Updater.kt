@@ -45,6 +45,7 @@ object Updater {
     }.getOrNull()
 
     suspend fun check(ctx: Context, ignoreSnooze: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
+        if (BuildConfig.DEBUG) return@withContext null
         runCatching {
             val c = URL(manifestUrl).openConnection() as HttpURLConnection
             c.connectTimeout = 5000; c.readTimeout = 5000
@@ -67,6 +68,7 @@ object Updater {
 
     /** Downloads and verifies SHA-256. [onProgress] receives 0f..1f. */
     suspend fun download(ctx: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        kotlin.check(!BuildConfig.DEBUG) { "Production upgrades are disabled in the isolated test app" }
         require(info.url.startsWith("https://")) { "update url must be https" }
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "update-${info.build}.apk")
@@ -96,6 +98,7 @@ object Updater {
 
     /** Opens the system installer. Same signature + higher versionCode = update in place, data kept. */
     fun install(ctx: Context, apk: File) {
+        kotlin.check(!BuildConfig.DEBUG) { "Production upgrades are disabled in the isolated test app" }
         if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
             ctx.startActivity(
                 Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
+import com.mohdev.alathan.ui.PhotoPanelState
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -135,6 +136,16 @@ object LanServer {
                 main.post { applied = Settings.applyJson(o); latch.countDown() }
                 latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
                 send(out, 200, json, JSONObject().put("applied", applied).toString().toByteArray())
+            }
+            method == "POST" && path == "/api/photo-refresh" -> {
+                var requested = false
+                val latch = java.util.concurrent.CountDownLatch(1)
+                main.post {
+                    if (Settings.bool("photoEnabled")) { PhotoPanelState.requestRefresh(); requested = true }
+                    latch.countDown()
+                }
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                send(out, 200, json, JSONObject().put("requested", requested).toString().toByteArray())
             }
             method == "GET" && path == "/api/log" ->
                 send(out, 200, json, org.json.JSONArray(AppLog.recent()).toString().toByteArray())

@@ -1,0 +1,41 @@
+{
+  "query": {
+    "pages": [
+      {
+        "pageid": 40372089,
+        "ns": 6,
+        "title": "File:Landscape Lake.jpg",
+        "imageinfo": [
+          {
+            "size": 2385123,
+            "width": 3264,
+            "height": 2448,
+            "mime": "image/jpeg",
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Landscape_Lake.jpg/1280px-Landscape_Lake.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 1280,
+            "thumbheight": 960,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Landscape_Lake.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Landscape_Lake.jpg",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:Yahia_Benchoulak\" title=\"User:Yahia Benchoulak\">Yahia Benchoulak</a>"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0"
+              },
+              "Credit": {
+                "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>"
+              },
+              "ObjectName": {
+                "value": "Landscape Lake"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

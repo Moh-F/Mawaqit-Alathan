@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +61,9 @@ import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.core.UpdateInfo
 import com.mohdev.alathan.core.Updater
 import com.mohdev.alathan.data.PrayerRepository
+import com.mohdev.alathan.data.PrayerStatusPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -98,10 +101,7 @@ fun Splash(onDone: () -> Unit) {
                 }
             },
             Step(Names.timesStep) {
-                withTimeoutOrNull(12_000) { PrayerRepository.loadPair(ctx) }?.let {
-                    AppState.day = it.first
-                    AppState.tomorrow = it.second
-                }
+                withTimeoutOrNull(12_000) { AppState.refreshTimes(ctx) }
             },
         )
         steps.forEachIndexed { i, s ->
@@ -144,13 +144,35 @@ fun AppContent() {
     LaunchedEffect(lan) {
         if (lan) LanServer.start(ctx) else if (LanServer.running) LanServer.stop()
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(ctx) {
+        observeNetworkAvailability(ctx).collect { AppState.updateNetworkAvailability(it) }
+    }
+    val mosque = Settings.str("mosqueUrl").trim()
+    val settingsOpen = AppState.settingsOpen
+    val networkAvailable = AppState.networkAvailable
+    LaunchedEffect(mosque, settingsOpen, networkAvailable) {
+        if (settingsOpen) return@LaunchedEffect
+        // Re-run immediately when the default network returns or a mosque change settles.
+        delay(400)
         while (true) {
-            delay(60_000)
             val d = AppState.day
-            if (d == null || d.date != PrayerRepository.today() || AppState.tomorrow?.date?.let { it != PrayerRepository.tomorrow() } == true || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
-                AppState.refreshTimes(ctx)
+            val todayDate = PrayerRepository.today()
+            val tomorrowDate = PrayerRepository.tomorrow()
+            if (networkAvailable == false) {
+                // Even offline at midnight, load only the exact dated row for the configured mosque.
+                if (d == null || d.date != todayDate || d.mosqueUrl != mosque) {
+                    AppState.day = PrayerRepository.loadCache(ctx, todayDate, mosque)
+                }
+                val next = AppState.tomorrow
+                if (next == null || next.date != tomorrowDate || next.mosqueUrl != mosque) {
+                    AppState.tomorrow = PrayerRepository.loadCache(ctx, tomorrowDate, mosque)
+                }
+            } else if (d == null || d.mosqueUrl != mosque || d.date != todayDate ||
+                AppState.tomorrow?.date?.let { it != tomorrowDate } == true ||
+                d.stale || !PrayerStatusPolicy.isFresh(d.fetchedAt, System.currentTimeMillis())) {
+                if (PrayerRepository.validMosqueUrl(mosque)) AppState.refreshTimes(ctx, mosque)
             }
+            delay(60_000)
         }
     }
     BackHandler(AppState.settingsOpen) { AppState.settingsOpen = false }
@@ -166,12 +188,21 @@ fun AppContent() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxSize()) { MainScreen() }
-            if (AppState.settingsOpen) SettingsPanel(Modifier.width(460.dp))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compactWidth = maxWidth <= maxHeight
+        val settingsWidth = (maxWidth * .55f).coerceIn(320.dp, 600.dp)
+        if (compactWidth) {
+            Box(Modifier.fillMaxSize()) { MainScreen() }
+            if (AppState.settingsOpen) {
+                SettingsPanel(Modifier.fillMaxSize())
+            }
+        } else {
+            Box(Modifier.fillMaxSize()) {
+                MainScreen()
+                if (AppState.settingsOpen) SettingsPanel(Modifier.align(Alignment.CenterEnd).width(settingsWidth))
+            }
         }
-        if (Settings.bool("showRibbon") || BuildConfig.DEBUG) {
+        if (Settings.bool("showRibbon") && compactWidth && !AppState.settingsOpen) {
             VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
         }
     }
@@ -180,7 +211,7 @@ fun AppContent() {
     Stats.message?.let { m ->
         AlertDialog(
             onDismissRequest = { Stats.seen(ctx) },
-            title = { Text(if (Stats.warn) "⚠  Mawaqit Alathan" else "Mawaqit Alathan") },
+            title = { Text((if (Stats.warn) "⚠  " else "") + Names.appName.get(Settings.lang())) },
             text = { Text(m) },
             confirmButton = { TextButton(onClick = { Stats.seen(ctx) }) { Text("OK") } },
         )

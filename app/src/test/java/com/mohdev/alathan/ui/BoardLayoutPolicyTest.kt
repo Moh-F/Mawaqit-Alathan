@@ -1,0 +1,65 @@
+// Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
+package com.mohdev.alathan.ui
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class BoardLayoutPolicyTest {
+    @Test fun boundedTvColumnsNeverLoseRows() {
+        for (n in 0..6) {
+            assertEquals(n.coerceAtLeast(1), BoardLayoutPolicy.tvColumns(n, "row"))
+            assertEquals(n.coerceIn(1, 3), BoardLayoutPolicy.tvColumns(n, "grid"))
+            assertEquals(1, BoardLayoutPolicy.tvColumns(n, "column"))
+        }
+    }
+
+    @Test fun typicalTvSizesFitAllSixTiles() {
+        for ((w, h) in listOf(960f to 540f, 1280f to 720f, 1920f to 1080f)) {
+            val margin = BoardLayoutPolicy.margin(w, h, 48, false)
+            val actualWidth = w - 2 * margin
+            val zoom = BoardLayoutPolicy.zoom(actualWidth, h - 2 * margin, false, 100)
+            val logicalWidth = actualWidth / zoom
+            val gap = BoardLayoutPolicy.gap(16, logicalWidth)
+            val columns = BoardLayoutPolicy.columns(logicalWidth, 6, "row", false, gap, 1f)
+            assertEquals(6, columns)
+            val tile = BoardLayoutPolicy.tileWidth(logicalWidth, columns, gap)
+            assertTrue(tile >= 122f)
+            assertEquals(logicalWidth, tile * columns + gap * (columns - 1), .01f)
+        }
+    }
+
+    @Test fun narrowAndZoomedLayoutsWrapRatherThanOverflow() {
+        assertEquals(3, BoardLayoutPolicy.columns(328f, 6, "row", true, 16f, 1f))
+        assertEquals(2, BoardLayoutPolicy.columns(240f, 6, "grid", true, 16f, 1f))
+        assertEquals(1, BoardLayoutPolicy.columns(80f, 6, "row", true, 8f, 2f))
+        assertEquals(1, BoardLayoutPolicy.columns(1200f, 6, "column", false, 16f, 1f))
+        assertEquals(3, BoardLayoutPolicy.columns(1280f, 5, "grid", false, 16f, 1f))
+        assertTrue(BoardLayoutPolicy.columns(700f, 6, "row", false, 16f, 1.5f) < 6)
+    }
+
+    @Test fun boundedControlsPreserveUsableSpace() {
+        val margin = BoardLayoutPolicy.margin(700f, 400f, 200, false)
+        assertEquals(56f, margin, .001f)
+        assertEquals(.6f, BoardLayoutPolicy.zoom(360f, 640f, true, 0), .001f)
+        assertEquals(1.6f, BoardLayoutPolicy.zoom(360f, 640f, true, 999), .001f)
+        val width = 300f
+        val gap = BoardLayoutPolicy.gap(80, width)
+        val columns = BoardLayoutPolicy.columns(width, 6, "row", true, gap, 1f)
+        val tile = BoardLayoutPolicy.tileWidth(width, columns, gap)
+        assertTrue(tile > 0f)
+        assertTrue(BoardLayoutPolicy.tilePadding(tile, 80) <= tile * .12f)
+        assertEquals(width, tile * columns + gap * (columns - 1), .01f)
+    }
+
+    @Test fun placementChangesPresentationOnly() {
+        assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", false))
+        assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", true))
+        assertTrue(BoardLayoutPolicy.occasionsAtTop("header", true))
+        assertTrue(BoardLayoutPolicy.occasionsAtTop("header", false))
+        assertFalse(BoardLayoutPolicy.occasionsAtTop("bottom", false))
+        assertFalse(BoardLayoutPolicy.sunriseTileVisible("clock", false))
+        assertFalse(BoardLayoutPolicy.sunriseTileVisible("header", false))
+        assertTrue(BoardLayoutPolicy.sunriseTileVisible("cards", false))
+        assertTrue(BoardLayoutPolicy.sunriseTileVisible("clock", true))
+    }
+}
