@@ -14,8 +14,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
-      # Fail early on a bad signing secret, before spending time compiling.
+      # Detect bad signing secrets early, but keep the test build available for local signing.
       - name: Preflight isolated test signing key
+        id: preflight
+        continue-on-error: true
         if: github.repository == 'Moh-F/Mawaqit-Alathan' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           ALATHAN_TEST_KEYSTORE_B64: ${{ secrets.ALATHAN_TEST_KEYSTORE_B64 }}
@@ -61,8 +63,9 @@ jobs:
         run: gradle testDebugUnitTest lintDebug assembleDebug -PversionCode=${{ github.run_number }} --stacktrace
       # Never use the production signing key here. Fork PRs do not get test signing secrets.
       - name: Sign isolated test APK with persistent test key
-        if: github.repository == 'Moh-F/Mawaqit-Alathan' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.preflight.outcome == 'success' && github.repository == 'Moh-F/Mawaqit-Alathan' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         id: test_signing
+        continue-on-error: true
         env:
           ALATHAN_TEST_KEYSTORE_B64: ${{ secrets.ALATHAN_TEST_KEYSTORE_B64 }}
           ALATHAN_TEST_KEYSTORE_PASSWORD: ${{ secrets.ALATHAN_TEST_KEYSTORE_PASSWORD }}
@@ -109,18 +112,30 @@ jobs:
         id: certificate
         env:
           STABLE_SIGNING: ${{ steps.test_signing.outputs.stable }}
+          PREFLIGHT_OUTCOME: ${{ steps.preflight.outcome }}
+          SIGNING_OUTCOME: ${{ steps.test_signing.outcome }}
         shell: bash
         run: |
           set -euo pipefail
           tools_dir="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
           apk="app/build/outputs/apk/debug/app-debug.apk"
+          package="$("$tools_dir/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          if [[ "$package" != "com.mohdev.alathan.test" ]]; then
+            echo "::error::Refusing to publish an APK outside the isolated test package."
+            exit 1
+          fi
           if [[ "$STABLE_SIGNING" == "true" ]]; then
             mode=stable
+          elif [[ "$PREFLIGHT_OUTCOME" == "failure" || "$SIGNING_OUTCOME" == "failure" ]]; then
+            mode=local-signing-required
           else
             mode=ephemeral
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Test signing mode: $mode" > app/build/outputs/apk/debug/test-signing.txt
+          if [[ "$mode" != "stable" ]]; then
+            echo "NOT an in-place update for a locally or persistently signed test app. Re-sign locally with your existing test key before installation." >> app/build/outputs/apk/debug/test-signing.txt
+          fi
           "$tools_dir/apksigner" verify --print-certs "$apk" >> app/build/outputs/apk/debug/test-signing.txt
           cat app/build/outputs/apk/debug/test-signing.txt
       - uses: actions/upload-artifact@v4
@@ -137,3 +152,8 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/debug/test-signing.txt
           if-no-files-found: error
+      - name: Fail persistent signing check if only local signing input was published
+        if: steps.certificate.outputs.mode == 'local-signing-required'
+        run: |
+          echo "::error::Automatic test signing failed. A local-signing-required artifact is available for the repository owner to re-sign with the trusted test key. Do not install its debug APK directly."
+          exit 1

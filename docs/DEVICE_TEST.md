@@ -85,6 +85,30 @@ artifact ends in `-stable`, verify the certificate information, then install it.
 An ensuing newer stable run must show the same certificate SHA-256 and install
 without uninstalling the test app. Record both builds and retained settings.
 Fork PRs use ephemeral signing; same-repository CI can access the test secrets, so
-only trusted code should run with them. A partially configured key fails the
-signing step; no test-install artifact is published on failure. Release signing
-is unchanged.
+only trusted code should run with them. A configured but invalid key fails the automatic signing check. A clearly labeled
+`-local-signing-required` APK is made available only as input for local signing;
+CI remains failed and this APK must not be installed directly over a stable test
+installation. Release signing is unchanged.
+
+
+## Local signing fallback (existing owner test key)
+
+The locally re-signed build 75 was verified and installed on the phone; prayer
+and weather data displayed. Keep the existing key: do not generate another one.
+Its public certificate SHA-256 is
+`a40dee9ed075d1aa3c6bb7683016e76da1d7f950f72da6f5e00ee4e8d080f3ee`.
+Download the newer `-local-signing-required` artifact (or a legacy `-ephemeral`
+artifact if required), and locally sign its `app-debug.apk` using SDK apksigner:
+
+```powershell
+$ks = "$env:USERPROFILE\.android\mawaqit-alathan-test.p12"
+$apksigner = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat"
+& $apksigner sign --ks $ks --ks-type PKCS12 --ks-key-alias alathan-test --out $stableApk $debugApk
+& $apksigner verify --verbose --print-certs $stableApk
+```
+
+Set `$debugApk` to the downloaded debug APK and `$stableApk` to a new output
+file path. Enter the key password locally. Verify that the certificate SHA-256
+matches the known fingerprint above, and that the package is
+`com.mohdev.alathan.test`. Install as an **update**, without uninstalling the
+existing app. The mosque URL, weather city, and other settings must remain.
