@@ -176,8 +176,8 @@ internal fun PhotoCreditBar(credit: PhotoCredit, lang: String, onClick: () -> Un
     val label = if (credit.bundled) Tri("خلفية محلية · مولّدة بالذكاء الاصطناعي", "Local AI-generated artwork", "Lokales KI-generiertes Bild").get(lang)
         else if (credit.isCustom) Tri("صورة خاصة", "Personal image", "Eigenes Bild").get(lang)
         else listOf("Wikimedia Commons", credit.artist.ifBlank { credit.attribution }, credit.license).filter { it.isNotBlank() }.joinToString(" · ")
-    Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = modifier.background(Color(0xD9000000), RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp))
+    Text(label, color = Color.White.copy(alpha = .80f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.background(Color.Black.copy(alpha = .30f), RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 3.dp))
 }
 
 @Composable

@@ -40,7 +40,7 @@ internal object BoardLayoutPolicy {
         requested.coerceIn(0, 80).toFloat().coerceAtMost(width * .12f)
 
     fun occasionsAtTop(position: String, compact: Boolean): Boolean =
-        position == "header" || (position == "auto" && !compact)
+        position == "header"
 
     // Side pills show today's sunrise. If tomorrow's rows are displayed, keep its sunrise tile.
     fun sunriseTileVisible(position: String, tomorrow: Boolean): Boolean = position == "cards" || tomorrow

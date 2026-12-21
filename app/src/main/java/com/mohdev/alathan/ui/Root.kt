@@ -211,7 +211,7 @@ fun AppContent() {
     Stats.message?.let { m ->
         AlertDialog(
             onDismissRequest = { Stats.seen(ctx) },
-            title = { Text(if (Stats.warn) "⚠  Mawaqit Alathan" else "Mawaqit Alathan") },
+            title = { Text((if (Stats.warn) "⚠  " else "") + Names.appName.get(Settings.lang())) },
             text = { Text(m) },
             confirmButton = { TextButton(onClick = { Stats.seen(ctx) }) { Text("OK") } },
         )

@@ -52,9 +52,10 @@ class BoardLayoutPolicyTest {
     }
 
     @Test fun placementChangesPresentationOnly() {
-        assertTrue(BoardLayoutPolicy.occasionsAtTop("auto", false))
+        assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", false))
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", true))
         assertTrue(BoardLayoutPolicy.occasionsAtTop("header", true))
+        assertTrue(BoardLayoutPolicy.occasionsAtTop("header", false))
         assertFalse(BoardLayoutPolicy.occasionsAtTop("bottom", false))
         assertFalse(BoardLayoutPolicy.sunriseTileVisible("clock", false))
         assertFalse(BoardLayoutPolicy.sunriseTileVisible("header", false))

@@ -4,6 +4,7 @@ package com.mohdev.alathan.ui
 import com.mohdev.alathan.core.Tri
 
 object Names {
+    val appName = Tri("مواقيت الأذان", "Mawaqit Alathan", "Mawaqit Alathan")
     val prayer = mapOf(
         "fajr" to Tri("الفجر", "Fajr", "Fadschr"),
         "sunrise" to Tri("الشروق", "Sunrise", "Sonnenaufgang"),

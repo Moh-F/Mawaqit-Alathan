@@ -45,9 +45,7 @@ import com.mohdev.alathan.data.Prayer
 import com.mohdev.alathan.data.PrayerStatusPolicy
 import com.mohdev.alathan.data.PrayerTimesStatus
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 private enum class TileState { PAST, NEXT, FUTURE }
@@ -103,7 +101,7 @@ fun MainScreen() {
         BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
             if (photo != null) BoardPhoto(photo, Modifier.fillMaxSize()) else StarField(Modifier.fillMaxSize().offset(x = shift.dp, y = shift.dp))
             val compact = maxWidth <= maxHeight
-            val photoSpace = if (photo != null) 36f else 0f
+            val photoSpace = if (photo != null) 28f else 0f
             val margin = BoardLayoutPolicy.margin(maxWidth.value, maxHeight.value - photoSpace, Settings.int("screenPad"), compact)
             val zoom = BoardLayoutPolicy.zoom(maxWidth.value - 2 * margin, maxHeight.value - photoSpace - 2 * margin, compact, Settings.int("boardScale"))
             val parentDensity = LocalDensity.current
@@ -137,8 +135,13 @@ fun MainScreen() {
               }
             }
             photo?.takeIf { !AppState.settingsOpen }?.let { frame ->
-                PhotoCreditBar(frame.candidate.credit, lang, onClick = { photoDetails = frame.candidate.credit },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = (maxWidth - 120.dp).coerceAtLeast(120.dp)))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.CenterStart) {
+                        PhotoCreditBar(frame.candidate.credit, lang, onClick = { photoDetails = frame.candidate.credit },
+                            modifier = Modifier.widthIn(max = (maxWidth - 24.dp).coerceAtLeast(100.dp)))
+                    }
+                }
             }
             if (!AppState.settingsOpen) {
                 IconButton(onClick = { AppState.settingsOpen = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
@@ -270,18 +273,18 @@ private fun BoardHeader(mosque: String?, status: PrayerTimesStatus, now: Long, l
         if (Settings.bool("showDeviceName")) {
             Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
-        if (!mosque.isNullOrBlank() && !mosque.equals("Mawaqit Alathan", true)) {
-            Text("Mawaqit Alathan", color = boardTextColor("mutedColor"), fontSize = 14.sp)
-        }
-        Text(mosque ?: "Mawaqit Alathan", color = Gold,
-            fontSize = (if (compact) 22 else 28).sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
-        Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
-            fontSize = Settings.int("dateSize").coerceIn(12, if (compact) 28 else 90).sp, textAlign = TextAlign.Center)
         if (status == PrayerTimesStatus.SAVED) {
             TimesStatusBadge(savedTimesText(lang), warning = true)
         } else if (status == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus")) {
             TimesStatusBadge(Names.timesOnline.get(lang), warning = false)
         }
+        Text(Names.appName.get(lang), color = Gold,
+            fontSize = (if (compact) 22 else 28).sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
+        if (isDistinctMosqueName(mosque)) {
+            Text(mosque.orEmpty(), color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+        Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
+            fontSize = Settings.int("dateSize").coerceIn(12, if (compact) 28 else 90).sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -361,32 +364,51 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         val columns = BoardLayoutPolicy.tvColumns(visible.size, Settings.str("layout"))
         val rowCount = ((visible.size + columns - 1) / columns).coerceAtLeast(1)
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            // Fixed header: one identity only, device exactly centered, status / version opposite.
-            Row(Modifier.fillMaxWidth().weight(.10f), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    FitBoardText("Mawaqit Alathan", accent, labelSize + 4, FontWeight.Bold,
-                        textAlign = TextAlign.Start, modifier = Modifier.weight(1f).fillMaxWidth())
-                    if (!mosque.isNullOrBlank() && !mosque.equals("Mawaqit Alathan", true) && !mosque.equals("Mawaqit", true)) {
-                        FitBoardText(mosque, ink, labelSize, textAlign = TextAlign.Start, modifier = Modifier.weight(.9f).fillMaxWidth())
+            // Brand in the reading-direction corner, device + connection exactly centered.
+            val warning = prayerStatus == PrayerTimesStatus.SAVED
+            val showDevice = Settings.bool("showDeviceName")
+            val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), false)
+            Column(Modifier.fillMaxWidth().weight(.12f)) {
+                Row(Modifier.fillMaxWidth().weight(if (warning) .59f else 1f),
+                    horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        FitBoardText(Names.appName.get(lang), accent, labelSize + 5, FontWeight.Bold,
+                            textAlign = TextAlign.Start, modifier = Modifier.weight(.57f).fillMaxWidth())
+                        if (isDistinctMosqueName(mosque)) {
+                            FitBoardText(mosque.orEmpty(), ink, labelSize, textAlign = TextAlign.Start, modifier = Modifier.weight(.43f).fillMaxWidth())
+                        } else Spacer(Modifier.weight(.43f))
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (showDevice) {
+                            FitBoardText(android.os.Build.MODEL, muted, labelSize,
+                                modifier = Modifier.weight(if (!warning && statusText.isNotEmpty()) .54f else 1f).fillMaxWidth())
+                        }
+                        if (!warning && statusText.isNotEmpty()) {
+                            FitBoardText(statusText, Color(0xFF81E3B0), labelSize, FontWeight.Bold,
+                                modifier = Modifier.weight(if (showDevice) .46f else 1f).fillMaxWidth())
+                        }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (Settings.bool("showRibbon")) FitBoardText("v${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}", muted,
+                            (labelSize * .78f).toInt(), textAlign = TextAlign.End, modifier = Modifier.weight(.57f).fillMaxWidth())
+                        else Spacer(Modifier.weight(.57f))
+                        Spacer(Modifier.weight(.43f))
                     }
                 }
-                FitBoardText(if (Settings.bool("showDeviceName")) android.os.Build.MODEL else "", muted, labelSize,
-                    modifier = Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    if (statusText.isNotEmpty()) {
-                        val warning = prayerStatus == PrayerTimesStatus.SAVED
-                        FitBoardText(statusText, if (warning) Color(0xFFFFAAA4) else Color(0xFF81E3B0),
-                            labelSize, FontWeight.Bold, textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f).fillMaxWidth())
-                    }
-                    if (Settings.bool("showRibbon")) FitBoardText("v${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}", muted,
-                        (labelSize * .78f).toInt(), textAlign = TextAlign.End, modifier = Modifier.weight(1f).fillMaxWidth())
+                // A saved-day warning must remain readable, not squeezed into a narrow status column.
+                if (warning) {
+                    FitBoardText(statusText, Color(0xFFFFB4AB), labelSize, FontWeight.Medium,
+                        modifier = Modifier.weight(.41f).fillMaxWidth()
+                            .background(Color(0xD8291411), shape).padding(horizontal = gap))
                 }
+            }
+            if (topOccasions && (occasions.isNotEmpty() || reminder != null)) {
+                TvOccasionsRow(occasions, reminder, now, lang, labelSize, titleSize, gap, Modifier.fillMaxWidth().weight(.11f))
             }
 
             // Physically fixed side zones even under Arabic RTL. The clock is one LTR text run.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(Modifier.fillMaxWidth().weight(if (rowCount > 2) .32f else .53f),
+                Row(Modifier.fillMaxWidth().weight(if (rowCount > 2) .31f else .52f),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(.24f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         if (weather != null) {
@@ -444,23 +466,8 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                 }
             }
 
-            // The compact occasional counters belong below the clock and above the prayer row.
-            if (occasions.isNotEmpty() || reminder != null) {
-                Row(Modifier.fillMaxWidth().weight(.12f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    val count = minOf(3, occasions.size)
-                    repeat(count) { i ->
-                        val row = occasions[((now / 12_000L).toInt() % occasions.size + i) % occasions.size]
-                        TvValueCard(row.label + if (row.estimated) " ≈" else "", row.value, labelSize,
-                            titleSize, Modifier.weight(1f).fillMaxHeight())
-                    }
-                    reminder?.let {
-                        TvValueCard(Tri("تذكير", "Reminder", "Erinnerung").get(lang), it.title + if (it.estimated) " ≈" else "",
-                            labelSize, labelSize + 4, Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            }
             if (visible.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().weight(if (rowCount > 2) .48f else .25f), verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                Column(Modifier.fillMaxWidth().weight(if (rowCount > 2) .46f else .25f), verticalArrangement = Arrangement.spacedBy(compactGap)) {
                     visible.chunked(columns).forEach { group ->
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             group.forEach { (index, prayer) ->
@@ -488,6 +495,26 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                     }
                 }
             }
+            if (!topOccasions && (occasions.isNotEmpty() || reminder != null)) {
+                TvOccasionsRow(occasions, reminder, now, lang, labelSize, titleSize, gap, Modifier.fillMaxWidth().weight(.11f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvOccasionsRow(occasions: List<CountdownRow>, reminder: EveningMessage?, now: Long, lang: String,
+    labelSize: Int, titleSize: Int, gap: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val count = minOf(3, occasions.size)
+        repeat(count) { i ->
+            val row = occasions[((now / 12_000L).toInt() % occasions.size + i) % occasions.size]
+            TvValueCard(row.label + if (row.estimated) " ≈" else "", row.value, labelSize,
+                titleSize, Modifier.weight(1f).fillMaxHeight())
+        }
+        reminder?.let {
+            TvValueCard(Tri("تذكير", "Reminder", "Erinnerung").get(lang), it.title + if (it.estimated) " ≈" else "",
+                labelSize, labelSize + 4, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
@@ -589,7 +616,10 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
 }
 
 private fun dateLine(now: Long, lang: String, arabic: Boolean) =
-    Fmt.digits(SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag(lang)).format(Date(now)), arabic)
+    BoardDatePolicy.gregorian(now, lang, arabic, Settings.str("gregorianDateFormat"))
+
+private fun isDistinctMosqueName(mosque: String?): Boolean = !mosque.isNullOrBlank() &&
+    listOf("Mawaqit Alathan", "Mawaqit", "مواقيت الأذان").none { mosque.equals(it, ignoreCase = true) }
 
 @Composable
 private fun InfoPill(label: String, value: String, modifier: Modifier = Modifier) {

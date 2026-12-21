@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
+import java.util.TimeZone
 
 internal data class WeatherLocation(val label: String, val latitude: Double, val longitude: Double)
 internal data class WeatherDay(val date: String, val low: Double, val high: Double, val code: Int, val rain: Int?)
@@ -22,6 +23,7 @@ internal data class WeatherData(
     val isDay: Boolean,
     val days: List<WeatherDay>,
     val fetchedAt: Long,
+    val zoneId: String? = null,
 )
 
 internal enum class WeatherFailure { NOT_FOUND, AMBIGUOUS, INVALID, UNAVAILABLE }
@@ -135,7 +137,8 @@ internal object WeatherRepository {
         val day = current.getInt("is_day").also { require(it == 0 || it == 1) }
         return WeatherData(location, finite(current.getDouble("temperature_2m")),
             finite(current.getDouble("apparent_temperature")), humidity, wind,
-            current.getInt("weather_code"), day == 1, days, fetchedAt)
+            current.getInt("weather_code"), day == 1, days, fetchedAt,
+            json.optString("timezone").takeIf { it.isNotBlank() && it in TimeZone.getAvailableIDs() })
     }
 
     suspend fun resolve(input: String, lang: String): WeatherLocation = withContext(Dispatchers.IO) {

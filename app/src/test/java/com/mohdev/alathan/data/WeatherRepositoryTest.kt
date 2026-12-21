@@ -57,6 +57,7 @@ class WeatherRepositoryTest {
 
     @Test fun forecastParsesCurrentAndThreeDatedDailyRows() {
         val response = JSONObject("""{
+            "timezone":"Europe/Berlin",
             "current":{"temperature_2m":4.3,"apparent_temperature":1.1,"relative_humidity_2m":80,"wind_speed_10m":14.4,"weather_code":61,"is_day":0},
             "daily":{"time":["2026-12-20","2026-12-21","2026-12-22"],
             "temperature_2m_min":[-2.0,1.0,2.0],"temperature_2m_max":[6.0,7.0,8.0],
@@ -74,6 +75,7 @@ class WeatherRepositoryTest {
         assertEquals(80, data.days.first().rain)
         assertNull(data.days[1].rain)
         assertEquals(123L, data.fetchedAt)
+        assertEquals("Europe/Berlin", data.zoneId)
         response.getJSONObject("current").remove("temperature_2m")
         assertTrue(runCatching { WeatherRepository.parseForecast(response, location, 123L) }.isFailure)
     }

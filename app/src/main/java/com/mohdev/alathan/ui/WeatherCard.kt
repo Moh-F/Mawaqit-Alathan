@@ -27,6 +27,10 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import com.mohdev.alathan.data.WeatherDay
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 
 internal data class WeatherUi(val data: WeatherData? = null, val failure: WeatherFailure? = null, val empty: Boolean = false)
@@ -75,6 +79,22 @@ private fun conditions(code: Int, isDay: Boolean): Pair<String, Tri> = when (cod
     else -> "—" to Tri("غير معروف", "Unknown", "Unbekannt")
 }
 
+private fun weatherZone(data: WeatherData): TimeZone =
+    data.zoneId?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault()
+
+private fun weatherDays(data: WeatherData, now: Long): List<WeatherDay> =
+    data.days.filter { it.date >= BoardDatePolicy.dayKey(now, weatherZone(data)) }.take(3)
+
+private fun updatedWeatherText(data: WeatherData, state: WeatherUi, lang: String, arabic: Boolean, now: Long): Pair<String, Boolean> {
+    // Update was observed by this device, so use the same local clock format as the board.
+    val fetched = SimpleDateFormat("HH:mm", Locale.US).format(Date(data.fetchedAt))
+    val time = Fmt.time(fetched, Settings.bool("hour24"), lang, arabic)
+    val stale = state.failure != null || now - data.fetchedAt > WeatherRepository.REFRESH_MS + 30_000L
+    val label = Tri("آخر تحديث", "Last update", "Zuletzt aktualisiert").get(lang)
+    val suffix = if (stale) " · " + Tri("محفوظ", "Saved", "Gespeichert").get(lang) else ""
+    return "$label $time$suffix" to stale
+}
+
 @Composable
 internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
@@ -110,20 +130,20 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
                 color = faint, fontSize = 12.sp)
             Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), color = faint, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                data.days.forEach { day ->
+                weatherDays(data, now).forEach { day ->
                     val (dayIcon, _) = conditions(day.code, true)
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(digits(day.date.substring(5).replace('-', '/')), color = faint, fontSize = 11.sp)
+                        Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(dayIcon, color = gold, fontSize = 16.sp)
-                        Text(digits("${day.low.roundToInt()}°/${day.high.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                        }
                         day.rain?.let { Text(digits("☔ $it%"), color = faint, fontSize = 10.sp, maxLines = 1) }
                     }
                 }
             }
-            val fetched = SimpleDateFormat("HH:mm", Locale.US).format(Date(data.fetchedAt))
-            val stale = state.failure != null || now - data.fetchedAt > WeatherRepository.REFRESH_MS + 30_000L
-            val status = if (stale) tri("بيانات قديمة", "Stale", "Veraltet") else tri("تحديث", "Updated", "Aktualisiert")
-            Text(digits("$status $fetched"), color = if (stale) gold else faint, fontSize = 11.sp)
+            val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
+            Text(updated, color = if (stale) gold else faint, fontSize = 11.sp)
         }
         Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
     }
@@ -152,30 +172,38 @@ internal fun TvWeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now:
             }, ink, labelSize, modifier = Modifier.weight(.55f).fillMaxWidth())
         } else {
             val (icon, description) = conditions(data.code, data.isDay)
-            FitBoardText(data.location.label, accent, labelSize, FontWeight.Bold, modifier = Modifier.weight(.14f).fillMaxWidth())
+            FitBoardText(data.location.label, accent, labelSize + 1, FontWeight.Bold, modifier = Modifier.weight(.11f).fillMaxWidth())
             FitBoardText(digits("$icon  ${data.temperature.roundToInt()}°C"), ink, titleSize + 13, FontWeight.Bold,
-                modifier = Modifier.weight(.23f).fillMaxWidth())
-            FitBoardText(description.get(lang), muted, labelSize, modifier = Modifier.weight(.10f).fillMaxWidth())
+                modifier = Modifier.weight(.21f).fillMaxWidth())
+            FitBoardText(description.get(lang), muted, labelSize, modifier = Modifier.weight(.08f).fillMaxWidth())
             FitBoardText(digits("${tr("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tr("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
-                ink, labelSize, modifier = Modifier.weight(.11f).fillMaxWidth())
+                ink, labelSize, modifier = Modifier.weight(.10f).fillMaxWidth())
             FitBoardText(digits("${tr("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tr("كم/س", "km/h", "km/h")}"),
-                muted, labelSize, modifier = Modifier.weight(.09f).fillMaxWidth())
-            Row(Modifier.fillMaxWidth().weight(.25f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                data.days.take(3).forEach { day ->
+                muted, labelSize, modifier = Modifier.weight(.08f).fillMaxWidth())
+            val days = weatherDays(data, now)
+            Row(Modifier.fillMaxWidth().weight(.29f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (days.isEmpty()) {
+                    FitBoardText(tr("التوقعات غير متاحة", "Forecast unavailable", "Vorhersage nicht verfügbar"), muted, labelSize,
+                        modifier = Modifier.fillMaxSize())
+                }
+                days.forEach { day ->
                     val (dayIcon, _) = conditions(day.code, true)
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        FitBoardText(digits(day.date.takeLast(5).replace('-', '/')), muted, labelSize, modifier = Modifier.weight(.24f).fillMaxWidth())
-                        FitBoardText(dayIcon, accent, titleSize, modifier = Modifier.weight(.27f).fillMaxWidth())
-                        FitBoardText(digits("${day.low.roundToInt()}° / ${day.high.roundToInt()}°"), ink, labelSize, FontWeight.Medium, modifier = Modifier.weight(.27f).fillMaxWidth())
-                        day.rain?.let { FitBoardText(digits("☔ $it%"), muted, labelSize - 2, modifier = Modifier.weight(.22f).fillMaxWidth()) }
+                        FitBoardText(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)),
+                            ink, labelSize + 1, FontWeight.Medium, modifier = Modifier.weight(.26f).fillMaxWidth())
+                        FitBoardText(dayIcon, accent, titleSize, modifier = Modifier.weight(.26f).fillMaxWidth())
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            FitBoardText(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), ink, labelSize,
+                                FontWeight.Medium, modifier = Modifier.weight(.26f).fillMaxWidth())
+                        }
+                        FitBoardText(day.rain?.let { digits("☔ $it%") }.orEmpty(), muted, labelSize - 1,
+                            modifier = Modifier.weight(.22f).fillMaxWidth())
                     }
                 }
             }
-            if (state.failure != null || now - data.fetchedAt > WeatherRepository.REFRESH_MS + 30_000L) {
-                FitBoardText(tr("بيانات طقس محفوظة", "Saved weather data", "Gespeicherte Wetterdaten"), accent, labelSize - 2,
-                    modifier = Modifier.weight(.07f).fillMaxWidth())
-            }
+            val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
+            FitBoardText(updated, if (stale) accent else muted, labelSize - 1, modifier = Modifier.weight(.07f).fillMaxWidth())
         }
-        FitBoardText("Open-Meteo · GeoNames", muted, (labelSize * .68f).toInt().coerceAtLeast(8), modifier = Modifier.weight(.08f).fillMaxWidth())
+        FitBoardText("Open-Meteo · GeoNames", muted, (labelSize * .72f).toInt().coerceAtLeast(9), modifier = Modifier.weight(.06f).fillMaxWidth())
     }
 }

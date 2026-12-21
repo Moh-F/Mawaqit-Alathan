@@ -150,7 +150,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         }
         if (group == systemGroup) {
         add(Item.Header(Tri("معلومات وصيانة", "Information & maintenance", "Information & Wartung").get(lang)))
-        add(Item.Info("Mawaqit Alathan · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+        add(Item.Info("${Names.appName.get(lang)} · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
         if (!BuildConfig.DEBUG) {
             add(Item.Action(Names.checkUpdate) {
                 scope.launch {
@@ -169,7 +169,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxHeight().background(PanelBg).padding(16.dp)) {
-        Text("Mawaqit Alathan", color = Acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(Names.appName.get(lang), color = Acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Text(group?.get(lang) ?: Names.settings.get(lang), color = Fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         if (group != null) ActionRow(Tri("العودة إلى الأقسام", "All settings categories", "Alle Einstellungsbereiche").get(lang), { group = null })
         if (status.isNotEmpty()) Text(status, color = Acc, fontSize = 14.sp)

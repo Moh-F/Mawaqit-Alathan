@@ -95,3 +95,7 @@
 
 ### 2026-12-21 — Wikimedia root cause confirmed
 - Both raw Commons API responses supplied by Moh (10 search results and 1 exact title) contain valid credits and thumbnails on Wikimedia's official new `thumb.wikimedia.org` domain. Previous host policy accepted only `upload.wikimedia.org`. Updated shared exact allowlist for candidate selection, downloads/redirects and cache; originals stay restricted to the original host. Added regression fixtures from the public metadata and deceptive-host tests. No prayer source, settings, signing, production release or other project changes. Device validation still required; draft PR #19 remains unmerged.
+
+
+### 2026-12-21 — Build 85 photo success and visual polish
+- User screenshot confirms direct Commons photo and license visible on Google TV; overall appearance improved. Arabic app name, centered device/online stack and full-width saved warning, three-mode Gregorian date (default alternating every 10 seconds), automatic occasion placement below prayer tiles, full weather weekday labels and observed refresh time, city-timezone-aware forecast, translucent bottom-left photo credits. Explicit header occasion choice remains available. No prayer/iqama source changes; Tizen screenshot shows different iqama values despite equal adhan minutes, so compare with actual mosque page separately. Verify TV/phone, remote navigation and rotation; PR #19 remains draft.
