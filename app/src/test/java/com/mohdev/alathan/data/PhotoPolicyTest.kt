@@ -65,6 +65,8 @@ class PhotoPolicyTest {
         assertEquals("Photographer", result.single().credit.artist)
         assertEquals("CC BY-SA 4.0", result.single().credit.license)
         assertTrue(PhotoPolicy.validWikiCredit(result.single().credit))
+        assertFalse(PhotoPolicy.validWikiCredit(result.single().credit.copy(bundled = true)))
+        assertEquals(1, PhotoPolicy.sampleSize(1672, 941))
         assertFalse(PhotoPolicy.validWikiCredit(result.single().credit.copy(licenseUrl = "https://creativecommons.org/licenses/by/4.0/")))
         assertFalse(PhotoPolicy.validWikiCredit(result.single().credit.copy(sourceUrl = "https://commons.wikimedia.org/wiki/Other")))
     }

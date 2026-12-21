@@ -32,14 +32,16 @@ import com.mohdev.alathan.data.PhotoFrame
 import com.mohdev.alathan.data.PhotoPolicy
 import com.mohdev.alathan.data.PhotoRateLimit
 import com.mohdev.alathan.data.PhotoRepository
+import com.mohdev.alathan.data.photoFailureCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-internal enum class PhotoStatus { OFF, WAITING, LOADING, READY, OFFLINE, INVALID_LINKS }
+internal enum class PhotoStatus { OFF, WAITING, LOADING, READY, LOCAL_ARTWORK, OFFLINE, INVALID_LINKS }
 
 internal object PhotoPanelState {
     var status by mutableStateOf(PhotoStatus.OFF)
     var credit by mutableStateOf<PhotoCredit?>(null)
+    var failureCode by mutableStateOf("")
     var refresh by mutableLongStateOf(0L)
         private set
     fun requestRefresh() { refresh++ }
@@ -50,6 +52,7 @@ internal fun photoStatusText(status: PhotoStatus, lang: String): String = when (
     PhotoStatus.WAITING -> Tri("أغلق الإعدادات لتحديث الصورة", "Close settings to update the photo", "Einstellungen schließen, um das Bild zu aktualisieren")
     PhotoStatus.LOADING -> Tri("جارٍ تحميل الصورة…", "Loading photo…", "Bild wird geladen…")
     PhotoStatus.READY -> Tri("الصورة جاهزة", "Photo ready", "Bild verfügbar")
+    PhotoStatus.LOCAL_ARTWORK -> Tri("تُعرض خلفية فنية محلية؛ الصور المباشرة لم تتوفر بعد", "Showing local artwork; live photos not available yet", "Lokales Hintergrundbild; Online-Fotos noch nicht verfügbar")
     PhotoStatus.OFFLINE -> Tri("تعذّر تحديث الصورة؛ تُستخدم آخر صورة أو الخلفية الأصلية", "Photo update unavailable; using the last photo or original background", "Bildaktualisierung fehlgeschlagen; letztes Bild oder Originalhintergrund")
     PhotoStatus.INVALID_LINKS -> Tri("تحقّق من روابط HTTPS العامة (حتى 10)", "Check public HTTPS image links (up to 10)", "Öffentliche HTTPS-Bildlinks prüfen (max. 10)")
 }.get(lang)
@@ -73,22 +76,25 @@ internal fun rememberBoardPhoto(): PhotoFrame? {
     // A provider Retry-After also applies when the user requests a new photo manually.
     var rateUntil by remember { mutableLongStateOf(0L) }
 
+    LaunchedEffect(enabled, key) { PhotoPanelState.failureCode = "" }
     SideEffect { PhotoPanelState.credit = frame?.candidate?.credit.takeIf { enabled } }
 
     LaunchedEffect(enabled, key, rawLinks.takeIf { source == "links" }, minutes, refresh, foreground, settingsOpen) {
         if (!enabled) {
             PhotoPanelState.status = PhotoStatus.OFF
+            PhotoPanelState.failureCode = ""
             return@LaunchedEffect
         }
         if (key == null || links == null) {
             PhotoPanelState.status = PhotoStatus.INVALID_LINKS
+            PhotoPanelState.failureCode = ""
             return@LaunchedEffect
         }
         if (!foreground) return@LaunchedEffect
         if (frame == null) {
             PhotoPanelState.status = PhotoStatus.LOADING
-            frame = PhotoRepository.cached(context, key)
-            if (frame != null) PhotoPanelState.status = PhotoStatus.READY
+            frame = PhotoRepository.cached(context, key) ?: PhotoRepository.bundled(context, source)
+            if (frame != null) PhotoPanelState.status = if (frame?.candidate?.credit?.bundled == true) PhotoStatus.LOCAL_ARTWORK else PhotoStatus.READY
         }
         // Do not request partially typed personal URLs. The explicit refresh action can
         // preview a complete valid link while the panel is open.
@@ -102,7 +108,7 @@ internal fun rememberBoardPhoto(): PhotoFrame? {
                 Settings.str("photoSource") != source || (source == "links" && Settings.str("photoLinks") != rawLinks)) return@LaunchedEffect
             val now = System.currentTimeMillis()
             val manual = refresh != handledRefresh
-            val last = frame?.fetchedAt?.takeIf { it <= now }
+            val last = frame?.takeUnless { it.candidate.credit.bundled }?.fetchedAt?.takeIf { it <= now }
             val due = if (manual) now else if (retryAt > 0L) retryAt else last?.plus(minutes * 60_000L) ?: now
             val nextAt = maxOf(due, rateUntil)
             if (nextAt > now) {
@@ -110,11 +116,12 @@ internal fun rememberBoardPhoto(): PhotoFrame? {
                 continue
             }
             handledRefresh = refresh
-            PhotoPanelState.status = PhotoStatus.LOADING
+            PhotoPanelState.status = if (frame?.candidate?.credit?.bundled == true) PhotoStatus.LOCAL_ARTWORK else PhotoStatus.LOADING
             try {
                 frame = PhotoRepository.next(context, source, links, frame?.candidate?.imageUrl)
                 retryAt = 0L
                 rateUntil = 0L
+                PhotoPanelState.failureCode = ""
                 PhotoPanelState.status = PhotoStatus.READY
             } catch (e: CancellationException) {
                 throw e
@@ -122,11 +129,13 @@ internal fun rememberBoardPhoto(): PhotoFrame? {
                 val current = System.currentTimeMillis()
                 rateUntil = current + e.waitMs.coerceAtMost(Long.MAX_VALUE - current)
                 retryAt = rateUntil
-                PhotoPanelState.status = PhotoStatus.OFFLINE
+                PhotoPanelState.failureCode = photoFailureCode(e)
+                PhotoPanelState.status = if (frame?.candidate?.credit?.bundled == true) PhotoStatus.LOCAL_ARTWORK else PhotoStatus.OFFLINE
             } catch (e: Exception) {
-                AppLog.w("photo", "Photo unavailable: ${e.javaClass.simpleName}")
+                PhotoPanelState.failureCode = photoFailureCode(e)
+                AppLog.w("photo", "Photo unavailable: ${PhotoPanelState.failureCode}")
                 retryAt = System.currentTimeMillis() + 120_000L
-                PhotoPanelState.status = PhotoStatus.OFFLINE
+                PhotoPanelState.status = if (frame?.candidate?.credit?.bundled == true) PhotoStatus.LOCAL_ARTWORK else PhotoStatus.OFFLINE
             }
             if (source == "links" && settingsOpen) return@LaunchedEffect
         }
@@ -164,7 +173,8 @@ internal fun BoardPhoto(frame: PhotoFrame, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun PhotoCreditBar(credit: PhotoCredit, lang: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = if (credit.isCustom) Tri("صورة خاصة", "Personal image", "Eigenes Bild").get(lang)
+    val label = if (credit.bundled) Tri("خلفية محلية · مولّدة بالذكاء الاصطناعي", "Local AI-generated artwork", "Lokales KI-generiertes Bild").get(lang)
+        else if (credit.isCustom) Tri("صورة خاصة", "Personal image", "Eigenes Bild").get(lang)
         else listOf("Wikimedia Commons", credit.artist.ifBlank { credit.attribution }, credit.license).filter { it.isNotBlank() }.joinToString(" · ")
     Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = modifier.background(Color(0xD9000000), RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp))
@@ -184,7 +194,10 @@ internal fun PhotoCreditDialog(credit: PhotoCredit, lang: String, onDismiss: () 
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (credit.isCustom) {
+                if (credit.bundled) {
+                    Text(tr("خلفية فنية محلية مولّدة بالذكاء الاصطناعي ضمن التطبيق.", "AI-generated artwork bundled with the app.", "KI-generiertes Bild, in der App enthalten."))
+                    Text(tr("ليست صورة فوتوغرافية لموقع أو مسجد حقيقي، ولا تأتي من Wikimedia Commons.", "Not a photograph of a real place or mosque, and not sourced from Wikimedia Commons.", "Kein Foto eines echten Ortes oder einer Moschee und nicht von Wikimedia Commons."))
+                } else if (credit.isCustom) {
                     Text(tr("رابط صورة خاصة", "Personal image link", "Eigener Bildlink"))
                     Text(credit.customHost)
                     Text(tr("تأكد من حقك في استخدام الصورة.", "Use only images you have permission to use.", "Nur Bilder verwenden, für die eine Nutzungserlaubnis vorliegt."))

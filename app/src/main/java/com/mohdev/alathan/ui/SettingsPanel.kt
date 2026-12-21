@@ -135,6 +135,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             if (f.key == "numberFont") add(Item.Action(Tri("تراخيص الخطوط", "Font licenses", "Schriftlizenzen")) { showFontLicenses = true })
             if (f.key == "photoDim") {
                 add(Item.Info(photoStatusText(PhotoPanelState.status, lang)))
+                if (PhotoPanelState.failureCode.isNotBlank()) add(Item.Info(Tri("تشخيص المصدر", "Source diagnostics", "Quellendiagnose").get(lang) + ": " + PhotoPanelState.failureCode))
                 add(Item.Action(Tri("صورة جديدة الآن", "New photo now", "Neues Bild jetzt")) {
                     if (Settings.bool("photoEnabled")) {
                         PhotoPanelState.requestRefresh()

@@ -12,7 +12,7 @@ import java.util.Locale
 internal data class PhotoCredit(
     val title: String, val artist: String = "", val license: String = "",
     val sourceUrl: String = "", val licenseUrl: String = "", val attribution: String = "",
-    val extraCredit: String = "", val customHost: String = "",
+    val extraCredit: String = "", val customHost: String = "", val bundled: Boolean = false,
 ) {
     val isCustom get() = customHost.isNotEmpty()
 }
@@ -74,7 +74,7 @@ internal object PhotoPolicy {
             .joinToString("") { "%02x".format(Locale.US, it.toInt() and 255) }
 
     fun validWikiCredit(c: PhotoCredit): Boolean {
-        if (c.isCustom || c.title.isBlank()) return false
+        if (c.isCustom || c.bundled || c.title.isBlank()) return false
         val source = httpsUri(c.sourceUrl) ?: return false
         val license = httpsUri(c.licenseUrl) ?: return false
         if (!source.host.equals("commons.wikimedia.org", true) || !source.path.startsWith("/wiki/File:")) return false

@@ -83,3 +83,7 @@
 
 ### 2026-12-21 — Google TV build 80 feedback
 - Build 80 installed, but not accepted visually or functionally on Google TV. Draft PR #19 remains unmerged. Reworked the landscape board using bounded height, stable clock geometry, centered device model, compact counters and explicit menu editors. Modern Oasis/Sand presets; previous saved source and custom settings retained. Version visibility respected in test and release. Mosque display date uses MAWAQIT's documented Kuwaiti calendar and optional forced day; verification on the real mosque page still required. Commons retry/diagnostics and smaller thumbnails added; real photo retrieval and remote keyboard/navigation require device testing. No new prayer source or release.
+
+
+### 2026-12-21 — Build 82 device screenshot
+- Updated test package from 80 to 82 with persistent owner test signature; visual acceptance failed (detached seconds, duplicate name, weaker weather and background retrieval). Reworked TV clock as one LTR annotated text, centered calendar hierarchy, complete bounded weather card, compact occasion row and darker readable prayer cards; kept prayer source and requested settings persisted. Added two original AI-generated local fallback backgrounds (fictional mosque / landscape), separate credits and provider failure codes. Verified Commons category plus search fallback without loosening license checks. Device tests including live photo retrieval pending; PR remains draft.

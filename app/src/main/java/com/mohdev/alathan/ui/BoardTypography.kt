@@ -10,7 +10,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +51,7 @@ internal fun FitBoardText(
     family: FontFamily? = LocalTextStyle.current.fontFamily,
     textAlign: TextAlign = TextAlign.Center,
     modifier: Modifier = Modifier,
+    smallTail: String = "",
 ) {
     val base = LocalTextStyle.current.copy(
         fontFamily = family, fontWeight = weight, textAlign = textAlign,
@@ -57,21 +61,32 @@ internal fun FitBoardText(
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val maxPx = constraints.maxWidth.coerceAtLeast(1)
         val maxHeightPx = constraints.maxHeight.coerceAtLeast(1)
-        val fittingReference = if (family == FontFamily.Monospace) text.map { if (it.isDigit()) '8' else it }.joinToString("") else text
+        fun reference(value: String) = if (family == FontFamily.Monospace) value.map {
+            when (it) {
+                in '0'..'9' -> '8'
+                in '\u0660'..'\u0669' -> '\u0668'
+                else -> it
+            }
+        }.joinToString("") else value
+        fun styled(main: String, tail: String) = buildAnnotatedString {
+            append(main)
+            if (tail.isNotEmpty()) withStyle(SpanStyle(fontSize = .43.em)) { append(tail) }
+        }
+        val fittingReference = styled(reference(text), reference(smallTail))
         val fittedSize = remember(fittingReference, maxPx, maxHeightPx, size, base, measurer) {
             var low = 1
             var high = size.coerceAtLeast(1)
             while (low < high) {
                 val mid = (low + high + 1) / 2
                 val result = measurer.measure(
-                    text = AnnotatedString(fittingReference), style = base.copy(fontSize = mid.sp),
+                    text = fittingReference, style = base.copy(fontSize = mid.sp),
                     softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxPx, maxHeight = maxHeightPx),
                 )
                 if (result.didOverflowWidth || result.didOverflowHeight) high = mid - 1 else low = mid
             }
             low
         }
-        Text(text, color = color, style = base.copy(fontSize = fittedSize.sp),
+        Text(styled(text, smallTail), color = color, style = base.copy(fontSize = fittedSize.sp),
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
     }
 }

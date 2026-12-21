@@ -128,3 +128,54 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
         Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
     }
 }
+
+/** Bounded, TV-distance forecast card; preserves weather details without stealing the clock's width. */
+@Composable
+internal fun TvWeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, labelSize: Int,
+    titleSize: Int, surface: Color, modifier: Modifier = Modifier) {
+    val ink = boardTextColor("textColor")
+    val muted = boardTextColor("mutedColor")
+    val accent = boardTextColor("accentColor")
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 32).dp)
+    val data = state.data?.takeIf { now - it.fetchedAt in -60_000L..WeatherRepository.MAX_STALE_MS }
+    fun tr(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
+    fun digits(value: String) = Fmt.digits(value, arabic)
+    Column(modifier.background(surface, shape).border(1.dp, muted.copy(alpha = .23f), shape)
+        .padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (data == null) {
+            FitBoardText(tr("الطقس", "Weather", "Wetter"), accent, labelSize, FontWeight.Bold, modifier = Modifier.weight(.25f).fillMaxWidth())
+            FitBoardText(when {
+                state.empty -> tr("حدّد المدينة", "Set location", "Ort auswählen")
+                state.failure != null -> tr("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
+                else -> tr("جارٍ تحميل الطقس", "Loading weather", "Wetter wird geladen")
+            }, ink, labelSize, modifier = Modifier.weight(.55f).fillMaxWidth())
+        } else {
+            val (icon, description) = conditions(data.code, data.isDay)
+            FitBoardText(data.location.label, accent, labelSize, FontWeight.Bold, modifier = Modifier.weight(.14f).fillMaxWidth())
+            FitBoardText(digits("$icon  ${data.temperature.roundToInt()}°C"), ink, titleSize + 13, FontWeight.Bold,
+                modifier = Modifier.weight(.23f).fillMaxWidth())
+            FitBoardText(description.get(lang), muted, labelSize, modifier = Modifier.weight(.10f).fillMaxWidth())
+            FitBoardText(digits("${tr("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tr("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
+                ink, labelSize, modifier = Modifier.weight(.11f).fillMaxWidth())
+            FitBoardText(digits("${tr("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tr("كم/س", "km/h", "km/h")}"),
+                muted, labelSize, modifier = Modifier.weight(.09f).fillMaxWidth())
+            Row(Modifier.fillMaxWidth().weight(.25f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                data.days.take(3).forEach { day ->
+                    val (dayIcon, _) = conditions(day.code, true)
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        FitBoardText(digits(day.date.takeLast(5).replace('-', '/')), muted, labelSize, modifier = Modifier.weight(.24f).fillMaxWidth())
+                        FitBoardText(dayIcon, accent, titleSize, modifier = Modifier.weight(.27f).fillMaxWidth())
+                        FitBoardText(digits("${day.low.roundToInt()}° / ${day.high.roundToInt()}°"), ink, labelSize, FontWeight.Medium, modifier = Modifier.weight(.27f).fillMaxWidth())
+                        day.rain?.let { FitBoardText(digits("☔ $it%"), muted, labelSize - 2, modifier = Modifier.weight(.22f).fillMaxWidth()) }
+                    }
+                }
+            }
+            if (state.failure != null || now - data.fetchedAt > WeatherRepository.REFRESH_MS + 30_000L) {
+                FitBoardText(tr("بيانات طقس محفوظة", "Saved weather data", "Gespeicherte Wetterdaten"), accent, labelSize - 2,
+                    modifier = Modifier.weight(.07f).fillMaxWidth())
+            }
+        }
+        FitBoardText("Open-Meteo · GeoNames", muted, (labelSize * .68f).toInt().coerceAtLeast(8), modifier = Modifier.weight(.08f).fillMaxWidth())
+    }
+}

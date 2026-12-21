@@ -30,6 +30,15 @@ import kotlin.coroutines.coroutineContext
 
 internal data class PhotoFrame(val bitmap: Bitmap, val candidate: PhotoCandidate, val fetchedAt: Long)
 internal class PhotoRateLimit(val waitMs: Long) : Exception()
+internal class PhotoFetchError(val reason: String) : Exception()
+internal fun photoFailureCode(error: Exception): String = when (error) {
+    is PhotoFetchError -> error.reason
+    is PhotoRateLimit -> "rate-limited"
+    is java.net.UnknownHostException -> "DNS"
+    is java.net.SocketTimeoutException -> "timeout"
+    is javax.net.ssl.SSLException -> "TLS"
+    else -> error.javaClass.simpleName
+}
 
 /** Optional image-only source. Never reads mosque settings, location, or prayer data. */
 internal object PhotoRepository {
@@ -41,6 +50,21 @@ internal object PhotoRepository {
     private val ua = "MawaqitAlathan/${BuildConfig.VERSION_NAME} (https://github.com/Moh-F/Mawaqit-Alathan)"
 
     fun key(source: String, links: List<String>) = PhotoPolicy.sourceKey(source, links)
+
+    /** Original AI-generated, explicitly labelled illustrations, not photographs of real places.
+     * They are packaged offline and never enter the Commons or personal-URL cache.
+     */
+    suspend fun bundled(ctx: Context, source: String): PhotoFrame? = withContext(Dispatchers.IO) {
+        if (source !in setOf("nature", "islamic")) return@withContext null
+        runCatching {
+            val path = "board_backgrounds/$source.png"
+            val bytes = ctx.assets.open(path).use { it.readBytes() }
+            require(bytes.size in 1..PhotoPolicy.MAX_IMAGE_BYTES)
+            PhotoFrame(decode(bytes), PhotoCandidate("asset://$path",
+                PhotoCredit(title = if (source == "nature") "Twilight lake" else "Fictional mosque at twilight",
+                    artist = "Mawaqit Alathan", bundled = true)), 0L)
+        }.onFailure { AppLog.w("photo", "Bundled artwork unavailable: " + it.javaClass.simpleName) }.getOrNull()
+    }
 
     suspend fun cached(ctx: Context, key: String): PhotoFrame? = withContext(Dispatchers.IO) {
         runCatching {
@@ -83,6 +107,7 @@ internal object PhotoRepository {
                 }
             } else wikiChoices(source, previous)
             val allowed = if (source == "links") null else setOf("upload.wikimedia.org")
+            var failure: Exception? = null
             for (candidate in candidates.take(3)) {
                 try {
                     val bytes = read(candidate.imageUrl, PhotoPolicy.MAX_IMAGE_BYTES, allowed, true)
@@ -95,10 +120,11 @@ internal object PhotoRepository {
                 catch (e: PhotoRateLimit) { throw e }
                 catch (e: Exception) {
                     // Do not log personal URLs or the provider's raw response.
-                    AppLog.w("photo", "Image candidate failed: ${e.javaClass.simpleName}")
+                    failure = e
+                    AppLog.w("photo", "Image candidate failed: ${photoFailureCode(e)}")
                 }
             }
-            error("no downloadable photos")
+            throw PhotoFetchError(failure?.let { photoFailureCode(it) } ?: "no-downloadable-photos")
         }
     }
 
@@ -108,24 +134,35 @@ internal object PhotoRepository {
             "islamic" -> "mosque"
             else -> error("unknown source")
         }
-        val queries = listOf("filetype:bitmap $search" to (0..20).random(), "$search" to 0)
-        for ((query, off) in queries) {
+        // Use curated media categories as well as text search. All candidates still pass
+        // the same raster, host, license, attribution, and size checks.
+        val category = if (source == "nature") "Featured pictures of landscapes" else "Featured pictures of mosques"
+        val encCategory = URLEncoder.encode("Category:$category", "UTF-8")
+        val searches = listOf(
+            "generator=categorymembers&gcmtitle=$encCategory&gcmnamespace=6&gcmtype=file&gcmlimit=25",
+            "generator=search&gsrnamespace=6&gsrlimit=25&gsroffset=${(0..20).random()}&gsrsearch=${URLEncoder.encode("filetype:bitmap $search", "UTF-8")}",
+            "generator=search&gsrnamespace=6&gsrlimit=25&gsrsearch=${URLEncoder.encode(search, "UTF-8")}",
+        )
+        var reason = "no-eligible-licensed-photos"
+        for (query in searches) {
             try {
-                val q = URLEncoder.encode(query, "UTF-8")
-                val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search" +
-                    "&gsrnamespace=6&gsrlimit=25&gsroffset=$off&gsrsearch=$q" +
+                val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&$query" +
                     "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280" +
                     "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution%7CCredit%7CObjectName"
                 val json = JSONObject(String(read(url, PhotoPolicy.MAX_JSON_BYTES, setOf("commons.wikimedia.org"), false), Charsets.UTF_8))
+                if (json.has("error")) throw PhotoFetchError("commons-api-error")
                 val choices = PhotoPolicy.wikiCandidates(json) { html -> Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
                 val fresh = choices.filterNot { it.imageUrl == previous }.ifEmpty { choices }
                 if (fresh.isNotEmpty()) return fresh.shuffled()
                 AppLog.w("photo", "Commons search yielded no eligible licensed landscape images")
             } catch (e: CancellationException) { throw e }
             catch (e: PhotoRateLimit) { throw e }
-            catch (e: Exception) { AppLog.w("photo", "Commons query failed: ${e.javaClass.simpleName}") }
+            catch (e: Exception) {
+                reason = photoFailureCode(e)
+                AppLog.w("photo", "Commons query failed: $reason")
+            }
         }
-        error("no licensed photos")
+        throw PhotoFetchError(reason)
     }
 
     /** TLS verification remains Android's default. No credentials, cross-protocol redirects or LAN addresses. */
@@ -148,7 +185,10 @@ internal object PhotoRepository {
             c.setRequestProperty("Accept", if (image) "image/jpeg,image/png,image/webp,image/*;q=0.8" else "application/json")
             try {
                 val status = c.responseCode
-                if (status == 429 || status == 503) throw PhotoRateLimit(retryWait(c.getHeaderField("Retry-After")))
+                if (status == 429 || status == 503) {
+                    AppLog.w("photo", "Provider HTTP $status; retry delayed")
+                    throw PhotoRateLimit(retryWait(c.getHeaderField("Retry-After")))
+                }
                 if (status in setOf(301, 302, 303, 307, 308)) {
                     val location = c.getHeaderField("Location") ?: error("redirect")
                     current = uri.resolve(location).toString()
@@ -156,10 +196,10 @@ internal object PhotoRepository {
                 }
                 if (status != 200) {
                     AppLog.w("photo", "Provider HTTP $status (${if (image) "image" else "metadata"})")
-                    error("photo HTTP $status")
+                    throw PhotoFetchError("HTTP-$status")
                 }
                 val type = c.contentType.orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
-                check(if (image) type.startsWith("image/") || type == "application/octet-stream" else type == "application/json")
+                if (!(if (image) type.startsWith("image/") || type == "application/octet-stream" else type in setOf("application/json", "text/json"))) throw PhotoFetchError("unexpected-content-type")
                 val declared = c.contentLengthLong
                 require(declared <= limit)
                 val out = ByteArrayOutputStream()

@@ -67,7 +67,7 @@ object Schema {
         FText("weatherLocation", gWeather, Tri("المدينة، رمز الدولة (مثال: Berlin, DE) أو خط العرض، خط الطول", "City, country code (e.g. Berlin, DE) or latitude, longitude", "Ort, Ländercode (z. B. Berlin, DE) oder Breitengrad, Längengrad"), ""),
 
         // Optional Tizen-style photos. Network access occurs only when enabled.
-        FBool("photoEnabled", gPhoto, Tri("إظهار خلفية صور متبدّلة (اتصال بالإنترنت)", "Rotating photo background (uses internet)", "Wechselnde Bildhintergründe (Internet)"), false),
+        FBool("photoEnabled", gPhoto, Tri("إظهار خلفية صور (بديل محلي عند تعذّر الاتصال)", "Photo backgrounds (local fallback for online sources)", "Bildhintergründe (lokale Alternative bei Online-Quellen)"), false),
         FChoice("photoSource", gPhoto, Tri("مصدر الصور", "Photo source", "Bildquelle"), "nature",
             listOf("nature" to Tri("الطبيعة (Wikimedia Commons)", "Nature (Wikimedia Commons)", "Natur (Wikimedia Commons)"),
                 "islamic" to Tri("المساجد (Wikimedia Commons)", "Mosques (Wikimedia Commons)", "Moscheen (Wikimedia Commons)"),

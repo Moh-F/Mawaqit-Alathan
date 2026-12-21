@@ -122,3 +122,10 @@ existing app. The mosque URL, weather city, and other settings must remain.
 - Verify exact Hijri date against the live mosque page; the Kuwaiti arithmetic with mosque correction and optional forced day 30 is used for the displayed date; occasions remain estimates. Do not treat unknown metadata or manual corrections as confirmed mosque dates.
 - Enable nature and mosque photos separately. Check image credit, next photo, offline cache; if unavailable record Alathan/photo log messages (no private URLs).
 - Existing settings and prayer cache must survive install -r. No production release or merge until actual device acceptance.
+
+
+## Build 82 visual feedback — next build acceptance
+- Build 82 manually signed with the unchanged test key and installed (versionCode=82). Device screenshot confirms five prayer cards and iqama are fully visible but clock seconds were detached in RTL, app identity repeated, date placement and weather details poor, and image fetch unavailable. Do not mark visual acceptance complete.
+- Check the centered, single fixed-width time text including smaller seconds (RTL and LTR), date / Hijri grouping, one app name, optional device model, weather three-day forecast, readable gold/white card typography and finite-height prayer row. Check status and version options, and compare with Tizen's visual hierarchy.
+- Turn on nature / mosque backgrounds: bundled original AI artwork appears immediately if no licensed cached photo is present. It must have a local-artwork credit, never pretend Wikimedia succeeded. Live network retries use verified Commons category plus search with the same license/host constraints. Test offline and online explicitly. Verify personal links are not replaced with the bundled artwork and disabled photos make no new photo requests. Record the source diagnostics from Settings (HTTP/DNS/TLS/timeout/rate-limit, etc.) before declaring live photos fixed.
+- The mosque artwork is fictional, not the user's mosque; no prayer-source changes. Art files are about 4 MB combined. No production merge.
