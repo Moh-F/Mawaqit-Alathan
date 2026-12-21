@@ -63,6 +63,18 @@ internal object PhotoRepository {
             val credit = PhotoCredit(c.getString("title"), c.optString("artist"), c.optString("license"),
                 c.optString("sourceUrl"), c.optString("licenseUrl"), c.optString("attribution"),
                 c.optString("extraCredit"), c.optString("customHost"))
+            val candidate = PhotoCandidate(json.getString("imageUrl"), credit)
+            val host = PhotoPolicy.httpsUri(candidate.imageUrl)?.host ?: error("cache host")
+            require(if (credit.isCustom) host.equals(credit.customHost, true)
+                else host.equals("upload.wikimedia.org", true) && PhotoPolicy.validWikiCredit(credit))
+            val fetchedAt = json.getLong("fetchedAt")
+            require(fetchedAt > 0L)
+            PhotoFrame(decode(bytes), candidate, fetchedAt)
+        }.getOrNull()
+    }
+
+    suspend fun next(ctx: Context, source: String, links: List<String>, previous: String?): PhotoFrame = downloadMutex.withLock {
+        withContext(Dispatchers.IO) {
             val candidates = if (source == "links") {
                 val alternatives = links.filterNot { it == previous }.ifEmpty { links }
                 alternatives.shuffled().map { link ->

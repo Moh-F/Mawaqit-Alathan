@@ -190,6 +190,7 @@ fun AppContent() {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactWidth = maxWidth <= maxHeight
+        val settingsWidth = (maxWidth * .55f).coerceIn(320.dp, 600.dp)
         if (compactWidth) {
             Box(Modifier.fillMaxSize()) { MainScreen() }
             if (AppState.settingsOpen) {
@@ -198,7 +199,7 @@ fun AppContent() {
         } else {
             Box(Modifier.fillMaxSize()) {
                 MainScreen()
-                if (AppState.settingsOpen) SettingsPanel(Modifier.align(Alignment.CenterEnd).width((maxWidth * .55f).coerceIn(320.dp, 600.dp)))
+                if (AppState.settingsOpen) SettingsPanel(Modifier.align(Alignment.CenterEnd).width(settingsWidth))
             }
         }
         if (Settings.bool("showRibbon") && compactWidth && !AppState.settingsOpen) {
