@@ -61,7 +61,9 @@ import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.core.UpdateInfo
 import com.mohdev.alathan.core.Updater
 import com.mohdev.alathan.data.PrayerRepository
+import com.mohdev.alathan.data.PrayerStatusPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -142,17 +144,32 @@ fun AppContent() {
     LaunchedEffect(lan) {
         if (lan) LanServer.start(ctx) else if (LanServer.running) LanServer.stop()
     }
+    LaunchedEffect(ctx) {
+        observeNetworkAvailability(ctx).collect { AppState.updateNetworkAvailability(it) }
+    }
     val mosque = Settings.str("mosqueUrl").trim()
     val settingsOpen = AppState.settingsOpen
-    LaunchedEffect(mosque, settingsOpen) {
+    val networkAvailable = AppState.networkAvailable
+    LaunchedEffect(mosque, settingsOpen, networkAvailable) {
         if (settingsOpen) return@LaunchedEffect
-        // Refresh as soon as editing closes or a LAN edit settles, rather than waiting one minute.
+        // Re-run immediately when the default network returns or a mosque change settles.
         delay(400)
         while (true) {
             val d = AppState.day
-            if (d == null || d.mosqueUrl != mosque || d.date != PrayerRepository.today() ||
-                AppState.tomorrow?.date?.let { it != PrayerRepository.tomorrow() } == true ||
-                d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
+            val todayDate = PrayerRepository.today()
+            val tomorrowDate = PrayerRepository.tomorrow()
+            if (networkAvailable == false) {
+                // Even offline at midnight, load only the exact dated row for the configured mosque.
+                if (d == null || d.date != todayDate || d.mosqueUrl != mosque) {
+                    AppState.day = PrayerRepository.loadCache(ctx, todayDate, mosque)
+                }
+                val next = AppState.tomorrow
+                if (next == null || next.date != tomorrowDate || next.mosqueUrl != mosque) {
+                    AppState.tomorrow = PrayerRepository.loadCache(ctx, tomorrowDate, mosque)
+                }
+            } else if (d == null || d.mosqueUrl != mosque || d.date != todayDate ||
+                AppState.tomorrow?.date?.let { it != tomorrowDate } == true ||
+                d.stale || !PrayerStatusPolicy.isFresh(d.fetchedAt, System.currentTimeMillis())) {
                 if (PrayerRepository.validMosqueUrl(mosque)) AppState.refreshTimes(ctx, mosque)
             }
             delay(60_000)

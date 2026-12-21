@@ -28,7 +28,7 @@ object PrayerRepository {
     fun loadCache(ctx: Context, date: String, mosqueUrl: String): DayTimes? = runCatching {
         require(validMosqueUrl(mosqueUrl))
         val s = ctx.getSharedPreferences("prayer_cache", Context.MODE_PRIVATE).getString("day_$date", null) ?: return null
-        DayTimes.fromJson(JSONObject(s)).takeIf { it.date == date && it.mosqueUrl == mosqueUrl && it.source == "mawaqit" }
+        DayTimes.fromJson(JSONObject(s)).takeIf { it.date == date && it.mosqueUrl == mosqueUrl && it.source == "mawaqit" }?.copy(stale = true)
     }.getOrNull()
 
     private fun saveCache(ctx: Context, d: DayTimes) {

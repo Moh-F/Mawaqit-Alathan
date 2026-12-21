@@ -9,6 +9,8 @@ import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.data.DayTimes
 import com.mohdev.alathan.data.PrayerFailure
+import com.mohdev.alathan.data.PrayerStatusPolicy
+import com.mohdev.alathan.data.PrayerTimesStatus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.mohdev.alathan.data.PrayerRepository
@@ -21,6 +23,17 @@ object AppState {
     var settingsOpen by mutableStateOf(false)
     var showLog by mutableStateOf(false)
     var loading by mutableStateOf(false)
+    internal var networkAvailable by mutableStateOf<Boolean?>(null)
+        private set
+
+    internal fun updateNetworkAvailability(available: Boolean?) {
+        networkAvailable = available
+        if (available == false) {
+            // Preserve the exact data, but do not claim a live refresh after a disconnect.
+            day = day?.copy(stale = true)
+            tomorrow = tomorrow?.copy(stale = true)
+        }
+    }
     internal var prayerFailure by mutableStateOf<PrayerFailure?>(null)
         private set
     internal var lastAttemptMosque by mutableStateOf("")
@@ -35,8 +48,8 @@ object AppState {
         try {
             val result = PrayerRepository.loadPair(ctx, mosque)
             if (mosque == Settings.str("mosqueUrl").trim()) {
-                day = result.today
-                tomorrow = result.tomorrow
+                day = result.today?.let { if (networkAvailable == false) it.copy(stale = true) else it }
+                tomorrow = result.tomorrow?.let { if (networkAvailable == false) it.copy(stale = true) else it }
                 prayerFailure = result.failure
             }
         } finally { loading = false }
@@ -47,10 +60,15 @@ object AppState {
 internal fun prayerStatusText(lang: String, mosque: String): String {
     if (mosque.isBlank()) return Tri("أدخل رابط صفحة المسجد على Mawaqit.net من الإعدادات", "Enter your mosque's Mawaqit.net page in Settings", "Moschee-Seite auf Mawaqit.net in den Einstellungen eingeben").get(lang)
     if (!PrayerRepository.validMosqueUrl(mosque)) return Tri("رابط المسجد غير صالح. يجب أن يكون HTTPS من Mawaqit.net", "Invalid mosque page. Use HTTPS on Mawaqit.net", "Ungültige Moschee-Seite. HTTPS auf Mawaqit.net verwenden").get(lang)
+    val now = System.currentTimeMillis()
+    val today = com.mohdev.alathan.data.DatedPrayerRows.match(AppState.day, mosque, now)
+    when (PrayerStatusPolicy.classify(today != null, today?.stale ?: true, today?.fetchedAt ?: 0L, now, AppState.networkAvailable)) {
+        PrayerTimesStatus.LOADED -> return Names.timesOnline.get(lang)
+        PrayerTimesStatus.SAVED -> return savedTimesText(lang)
+        PrayerTimesStatus.NONE -> Unit
+    }
+    if (AppState.networkAvailable == false) return Names.timesOfflineNone.get(lang)
     if (AppState.loading && AppState.lastAttemptMosque == mosque) return Names.loading.get(lang)
-    val today = com.mohdev.alathan.data.DatedPrayerRows.match(AppState.day, mosque, System.currentTimeMillis())
-    if (today != null) return if (today.stale) Names.stale.get(lang)
-        else Tri("تم جلب مواقيت المسجد", "Mosque times loaded", "Moscheezeiten geladen").get(lang)
     return when (AppState.prayerFailure.takeIf { AppState.lastAttemptMosque == mosque }) {
         PrayerFailure.PAGE_FORMAT -> Tri("تعذّر قراءة تقويم صفحة المسجد", "Could not read the mosque's page calendar", "Der Kalender der Moschee-Seite konnte nicht gelesen werden")
         PrayerFailure.DATE_ROW -> Tri("لا يوجد صف مواقيت صالح لهذا التاريخ في صفحة المسجد", "No valid calendar row for this date on the mosque page", "Kein gültiger Kalendereintrag für dieses Datum auf der Moschee-Seite")
@@ -58,3 +76,6 @@ internal fun prayerStatusText(lang: String, mosque: String): String {
         else -> Tri("في انتظار مواقيت صفحة المسجد", "Waiting for mosque page times", "Warte auf Moscheezeiten")
     }.get(lang)
 }
+
+internal fun savedTimesText(lang: String): String =
+    (if (AppState.networkAvailable == false) Names.timesOfflineSaved else Names.timesSaved).get(lang)

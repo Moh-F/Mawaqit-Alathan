@@ -31,7 +31,12 @@ object Names {
     val loading = Tri("جارٍ تحميل المواقيت…", "Loading prayer times…", "Gebetszeiten werden geladen…")
     val noData = Tri("لا توجد بيانات. تحقق من الاتصال بالإنترنت.", "No data. Check the internet connection.", "Keine Daten. Internetverbindung prüfen.")
     val hint = Tri("زر OK أو القائمة = الإعدادات", "Press OK or Menu = settings", "OK oder Menü = Einstellungen")
-    val stale = Tri("بيانات قديمة", "stale data", "veraltete Daten")
+    // Saved rows are valid for their exact mosque and date; they are not described as old times.
+    val stale = Tri("مواقيت محفوظة لليوم", "saved times for today", "gespeicherte Zeiten für heute")
+    val timesOnline = Tri("● أونلاين", "● Online", "● Online")
+    val timesSaved = Tri("⚠ تعذّر تحديث مواقيت المسجد — تُعرض المواقيت المحفوظة لهذا اليوم", "⚠ Could not refresh the mosque times — showing today's saved times", "⚠ Moscheezeiten konnten nicht aktualisiert werden – gespeicherte Zeiten für heute werden angezeigt")
+    val timesOfflineSaved = Tri("⚠ لا يوجد اتصال بالإنترنت — تُعرض مواقيت المسجد المحفوظة لهذا اليوم", "⚠ No internet connection — showing today's saved mosque times", "⚠ Keine Internetverbindung – gespeicherte Moscheezeiten für heute werden angezeigt")
+    val timesOfflineNone = Tri("⚠ لا يوجد اتصال بالإنترنت ولا تتوفر مواقيت محفوظة لهذا المسجد ولهذا اليوم", "⚠ No internet connection and no saved times for this mosque and date", "⚠ Keine Internetverbindung und keine gespeicherten Zeiten für diese Moschee und diesen Tag")
     val loadingStep = Tri("تحميل الإعدادات", "Loading settings", "Einstellungen laden")
     val updateStep = Tri("فحص التحديثات", "Checking for updates", "Nach Updates suchen")
     val timesStep = Tri("جلب أوقات الصلاة", "Fetching prayer times", "Gebetszeiten abrufen")

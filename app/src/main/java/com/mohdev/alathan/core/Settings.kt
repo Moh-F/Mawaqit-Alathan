@@ -48,7 +48,7 @@ object Schema {
         FBool("showSeconds", gContent, Tri("إظهار الثواني", "Show seconds", "Sekunden anzeigen"), true),
         FBool("showClock", gContent, Tri("إظهار الساعة", "Show clock", "Uhr anzeigen"), true),
         FBool("showMoon", gContent, Tri("إظهار مرحلة القمر التقريبية", "Show estimated moon phase", "Geschätzte Mondphase anzeigen"), true),
-        FBool("showTimesStatus", gContent, Tri("إظهار حالة تحميل مواقيت المسجد", "Show mosque times loaded status", "Ladestatus der Moscheezeiten anzeigen"), false),
+        FBool("showTimesStatus", gContent, Tri("إظهار مؤشر أونلاين عند تحديث المواقيت", "Show online indicator when times are fresh", "Online-Anzeige bei aktuellen Gebetszeiten"), false),
         FBool("showDeviceName", gContent, Tri("عرض طراز الجهاز محلياً", "Show device model locally", "Gerätemodell lokal anzeigen"), false),
         FBool("showHijri", gContent, Tri("إظهار التاريخ الهجري", "Show Hijri date", "Hidschri-Datum anzeigen"), true),
         FBool("showSunrise", gContent, Tri("إظهار الشروق", "Show sunrise", "Sonnenaufgang anzeigen"), true),

@@ -38,6 +38,8 @@ import com.mohdev.alathan.data.NextPrayer
 import com.mohdev.alathan.data.PersonalOccasions
 import com.mohdev.alathan.data.PhotoCredit
 import com.mohdev.alathan.data.Prayer
+import com.mohdev.alathan.data.PrayerStatusPolicy
+import com.mohdev.alathan.data.PrayerTimesStatus
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -70,6 +72,7 @@ fun MainScreen() {
     val mosqueUrl = Settings.str("mosqueUrl").trim()
     // Never use yesterday's row after midnight or another mosque's row during a settings change.
     val day = DatedPrayerRows.match(AppState.day, mosqueUrl, now)
+    val prayerStatus = PrayerStatusPolicy.classify(day != null, day?.stale ?: true, day?.fetchedAt ?: 0L, now, AppState.networkAvailable)
     val tomorrowDay = DatedPrayerRows.match(AppState.tomorrow, mosqueUrl, now, 1)
     val adjustment = hijriAdjustment(day)
     val personalRaw = Settings.str("personalOccasions")
@@ -111,15 +114,19 @@ fun MainScreen() {
               ) {
                 if (day == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(prayerStatusText(lang, mosqueUrl), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                        if (AppState.networkAvailable == false || AppState.lastAttemptMosque == mosqueUrl && AppState.prayerFailure != null) {
+                            TimesStatusBadge(prayerStatusText(lang, mosqueUrl), warning = true)
+                        } else {
+                            Text(prayerStatusText(lang, mosqueUrl), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                        }
                     }
                     if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
                     weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
                 } else if (compact) {
-                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, day.stale)
+                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
                 } else {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                        WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, day.stale)
+                        WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
                     }
                 }
               }
@@ -253,20 +260,33 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BoardHeader(mosque: String?, stale: Boolean, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
+private fun BoardHeader(mosque: String?, status: PrayerTimesStatus, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text((mosque ?: "Mawaqit") + if (stale) " · ${Names.stale.get(lang)}" else "", color = Gold,
+        Text(mosque ?: "Mawaqit", color = Gold,
             fontSize = (if (compact) 22 else 28).sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
         Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
             fontSize = Settings.int("dateSize").coerceIn(12, if (compact) 28 else 90).sp, textAlign = TextAlign.Center)
-        if (Settings.bool("showTimesStatus") && !stale) {
-            Text(Tri("مواقيت المسجد محمّلة", "Mosque times loaded", "Moscheezeiten geladen").get(lang),
-                color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
+        if (status == PrayerTimesStatus.SAVED) {
+            TimesStatusBadge(savedTimesText(lang), warning = true)
+        } else if (status == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus")) {
+            TimesStatusBadge(Names.timesOnline.get(lang), warning = false)
         }
         if (Settings.bool("showDeviceName")) {
             Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
+}
+
+@Composable
+private fun TimesStatusBadge(message: String, warning: Boolean) {
+    val tint = if (warning) Color(0xFFFFB4AB) else Color(0xFF8EE6B0)
+    val background = if (warning) Color(0xEB291411) else Color(0xE611251C)
+    Text(message, color = tint,
+        modifier = Modifier.widthIn(max = 740.dp).padding(horizontal = 4.dp, vertical = 3.dp)
+            .background(background, RoundedCornerShape(8.dp))
+            .border(1.dp, tint.copy(alpha = .45f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -300,12 +320,12 @@ private fun ClockWithPills(now: Long, lang: String, arabic: Boolean, h24: Boolea
 }
 
 @Composable
-private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, stale: Boolean) {
+private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, prayerStatus: PrayerTimesStatus) {
     val position = Settings.str("sunrisePosition")
     val sunrise = today.firstOrNull { it.id == "sunrise" }?.time.takeIf { Settings.bool("showSunrise") }
     val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), false)
     val weatherWithClock = weather != null && Settings.str("weatherPosition") == "clock"
-    BoardHeader(mosque, stale, now, lang, arabic, false)
+    BoardHeader(mosque, prayerStatus, now, lang, arabic, false)
     if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
     if (reminder != null) {
         Spacer(Modifier.height(6.dp))
@@ -353,13 +373,13 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
 }
 
 @Composable
-private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, stale: Boolean) {
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, prayerStatus: PrayerTimesStatus) {
     val position = Settings.str("sunrisePosition")
     val sunrise = today.firstOrNull { it.id == "sunrise" }?.time.takeIf { Settings.bool("showSunrise") }
     val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), true)
     val weatherWithClock = weather != null && Settings.str("weatherPosition") == "clock"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardHeader(mosque, stale, now, lang, arabic, true)
+        BoardHeader(mosque, prayerStatus, now, lang, arabic, true)
         if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
         if (reminder != null) {
             Spacer(Modifier.height(8.dp))
