@@ -135,11 +135,12 @@ fun MainScreen() {
               }
             }
             photo?.takeIf { !AppState.settingsOpen }?.let { frame ->
+                val creditMaxWidth = (maxWidth - 24.dp).coerceAtLeast(100.dp)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart) {
                         PhotoCreditBar(frame.candidate.credit, lang, onClick = { photoDetails = frame.candidate.credit },
-                            modifier = Modifier.widthIn(max = (maxWidth - 24.dp).coerceAtLeast(100.dp)))
+                            modifier = Modifier.widthIn(max = creditMaxWidth))
                     }
                 }
             }
