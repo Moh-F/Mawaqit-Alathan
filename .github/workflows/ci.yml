@@ -14,6 +14,47 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
+      # Fail early on a bad signing secret, before spending time compiling.
+      - name: Preflight isolated test signing key
+        if: github.repository == 'Moh-F/Mawaqit-Alathan' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          ALATHAN_TEST_KEYSTORE_B64: ${{ secrets.ALATHAN_TEST_KEYSTORE_B64 }}
+          ALATHAN_TEST_KEYSTORE_PASSWORD: ${{ secrets.ALATHAN_TEST_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ALATHAN_TEST_KEYSTORE_B64" && -z "$ALATHAN_TEST_KEYSTORE_PASSWORD" ]]; then
+            echo "::warning::No persistent test signing key configured."
+            exit 0
+          fi
+          if [[ -z "$ALATHAN_TEST_KEYSTORE_B64" || -z "$ALATHAN_TEST_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Both test signing secrets must be set."
+            exit 1
+          fi
+          umask 077
+          temp_dir="$(mktemp -d "$RUNNER_TEMP/alathan-test-preflight.XXXXXX")"
+          trap 'rm -rf "$temp_dir"' EXIT
+          if ! printf '%s' "$ALATHAN_TEST_KEYSTORE_B64" | LC_ALL=C tr -d '[:space:]' | base64 --decode > "$temp_dir/test.p12"; then
+            # Only report the type of format error; never display the secret.
+            invalid_count="$(printf '%s' "$ALATHAN_TEST_KEYSTORE_B64" | LC_ALL=C tr -d '[:space:]' | LC_ALL=C tr -d 'A-Za-z0-9+/=' | wc -c)"
+            if (( invalid_count > 0 )); then
+              echo "::error::Test keystore Base64 contains characters outside the Base64 alphabet."
+            else
+              echo "::error::Test keystore Base64 has invalid length or padding."
+            fi
+            exit 1
+          fi
+          unset ALATHAN_TEST_KEYSTORE_B64
+          if [[ ! -s "$temp_dir/test.p12" ]]; then
+            echo "::error::Decoded test keystore is empty."
+            exit 1
+          fi
+          if ! keytool -list -storetype PKCS12 -keystore "$temp_dir/test.p12" -alias alathan-test -storepass:env ALATHAN_TEST_KEYSTORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::Test PKCS12, password, or alias alathan-test failed verification."
+            exit 1
+          fi
+          unset ALATHAN_TEST_KEYSTORE_PASSWORD
+          echo "Persistent test keystore format, password and alias verified."
       - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: '8.10.2' }
       - name: Unit tests, lint, debug build
