@@ -15,6 +15,13 @@ internal object BoardLayoutPolicy {
         return auto * percent.coerceIn(60, 160) / 100f
     }
 
+    /** Explicit landscape rows; every card receives a finite share of available height. */
+    fun tvColumns(count: Int, mode: String): Int = when (mode) {
+        "column" -> 1
+        "grid" -> minOf(3, count.coerceAtLeast(1))
+        else -> count.coerceAtLeast(1)
+    }
+
     fun gap(requested: Int, width: Float): Float =
         requested.coerceIn(0, 80).toFloat().coerceAtMost((width / 12f).coerceAtLeast(0f))
 

@@ -36,6 +36,8 @@ object Schema {
     private val gSystem = Tri("النظام", "System", "System")
 
     val presets = listOf(
+        "oasis" to Tri("واحة · ليلي عصري", "Oasis · modern night", "Oase · moderne Nacht"),
+        "sand" to Tri("رمال · دافئ", "Sand · warm", "Sand · warm"),
         "emerald" to Tri("زمردي", "Emerald", "Smaragd"),
         "night" to Tri("ليلي", "Night", "Nacht"),
         "gold" to Tri("ذهبي", "Black & gold", "Schwarz-Gold"),
@@ -137,23 +139,23 @@ object Schema {
         FInt("iqamaSize", gSizes, Tri("حجم الإقامة", "Iqama size", "Iqama-Größe"), 20, 10, 90, 2, "sp"),
 
         // Colors
-        FChoice("preset", gColors, Tri("نمط جاهز (يغيّر الألوان)", "Preset (sets the colors)", "Vorlage (setzt Farben)"), "emerald", presets),
-        FColor("bgColor", gColors, Tri("لون الخلفية 1", "Background 1", "Hintergrund 1"), "#06231B"),
-        FColor("bg2Color", gColors, Tri("لون الخلفية 2", "Background 2", "Hintergrund 2"), "#0B3D2E"),
+        FChoice("preset", gColors, Tri("نمط جاهز (يغيّر الألوان)", "Preset (sets the colors)", "Vorlage (setzt Farben)"), "oasis", presets),
+        FColor("bgColor", gColors, Tri("لون الخلفية 1", "Background 1", "Hintergrund 1"), "#081923"),
+        FColor("bg2Color", gColors, Tri("لون الخلفية 2", "Background 2", "Hintergrund 2"), "#16333E"),
         FBool("bgGradient", gColors, Tri("تدرّج الخلفية", "Background gradient", "Hintergrundverlauf"), true),
-        FBool("dynamicSky", gColors, Tri("خلفية متغيرة حسب أوقات المسجد", "Dynamic sky based on mosque prayer times", "Dynamischer Himmel nach Moscheezeiten"), true),
+        FBool("dynamicSky", gColors, Tri("خلفية متغيرة حسب أوقات المسجد", "Dynamic sky based on mosque prayer times", "Dynamischer Himmel nach Moscheezeiten"), false),
         FColor("cardColor", gColors, Tri("لون البطاقة", "Card color", "Kartenfarbe"), "#FFFFFF"),
         FInt("cardOpacity", gColors, Tri("شفافية البطاقة", "Card opacity", "Karten-Deckkraft"), 12, 0, 100, 2, "%"),
         FColor("textColor", gColors, Tri("لون النص", "Text color", "Textfarbe"), "#FFFFFF"),
-        FColor("mutedColor", gColors, Tri("لون النص الثانوي", "Secondary text", "Sekundärtext"), "#9FBFB3"),
-        FColor("accentColor", gColors, Tri("لون الصلاة القادمة", "Next prayer color", "Farbe nächstes Gebet"), "#E8C766"),
-        FColor("passedColor", gColors, Tri("لون الصلوات الماضية", "Passed prayers color", "Farbe vergangene Gebete"), "#6F8F83"),
+        FColor("mutedColor", gColors, Tri("لون النص الثانوي", "Secondary text", "Sekundärtext"), "#B1C4CC"),
+        FColor("accentColor", gColors, Tri("لون الصلاة القادمة", "Next prayer color", "Farbe nächstes Gebet"), "#EACD90"),
+        FColor("passedColor", gColors, Tri("لون الصلوات الماضية", "Passed prayers color", "Farbe vergangene Gebete"), "#879FA9"),
 
         // System
         FChoice("language", gSystem, Tri("اللغة", "Language", "Sprache"), "system",
             listOf("system" to Tri("لغة النظام", "System", "System"), "ar" to Tri("العربية", "العربية", "العربية"), "en" to Tri("English", "English", "English"), "de" to Tri("Deutsch", "Deutsch", "Deutsch"))),
         FBool("showRibbon", gSystem, Tri("شريط رقم الإصدار", "Version ribbon", "Versionsband"), true),
-        FBool("burnIn", gSystem, Tri("حماية الشاشة (تحريك طفيف)", "Burn-in protection (tiny shift)", "Einbrennschutz (kleine Verschiebung)"), true),
+        FBool("burnIn", gSystem, Tri("حماية الشاشة (تحريك الزخرفة فقط)", "Screen protection (decoration only)", "Bildschirmschutz (nur Dekoration)"), true),
         FBool("checkUpdates", gSystem, Tri("فحص التحديث عند التشغيل", "Check for updates on start", "Beim Start nach Updates suchen"), true),
         FChoice("updateMode", gSystem, Tri("نمط التحديث", "Update mode", "Update-Modus"), "prompt",
             listOf("prompt" to Tri("اسألني", "Ask me", "Nachfragen"), "auto" to Tri("نزّل تلقائياً ثم اسأل", "Auto-download, then ask", "Auto-Download, dann fragen"))),
@@ -185,11 +187,13 @@ object Schema {
 
     /** Color palette the TV remote cycles through (any hex is possible from the phone page). */
     val palette = listOf(
-        "#FFFFFF", "#000000", "#06231B", "#0B3D2E", "#0F172A", "#1E293B", "#E8C766", "#F59E0B",
+        "#081923", "#16333E", "#EACD90", "#B1C4CC", "#879FA9", "#FFFFFF", "#000000", "#06231B", "#0B3D2E", "#0F172A", "#1E293B", "#E8C766", "#F59E0B",
         "#10B981", "#34D399", "#38BDF8", "#818CF8", "#F472B6", "#EF4444", "#9FBFB3", "#6F8F83",
     )
 
     val presetColors: Map<String, Map<String, String>> = mapOf(
+        "oasis" to mapOf("bgColor" to "#081923", "bg2Color" to "#16333E", "cardColor" to "#FFFFFF", "textColor" to "#FFFFFF", "mutedColor" to "#B1C4CC", "accentColor" to "#EACD90", "passedColor" to "#879FA9"),
+        "sand" to mapOf("bgColor" to "#211B20", "bg2Color" to "#523F36", "cardColor" to "#FFFFFF", "textColor" to "#FFF7EE", "mutedColor" to "#D4C0B0", "accentColor" to "#F5C78B", "passedColor" to "#AB9D91"),
         "emerald" to mapOf("bgColor" to "#06231B", "bg2Color" to "#0B3D2E", "cardColor" to "#FFFFFF", "textColor" to "#FFFFFF", "mutedColor" to "#9FBFB3", "accentColor" to "#E8C766", "passedColor" to "#6F8F83"),
         "night" to mapOf("bgColor" to "#0B1020", "bg2Color" to "#1B2440", "cardColor" to "#FFFFFF", "textColor" to "#F1F5F9", "mutedColor" to "#94A3B8", "accentColor" to "#38BDF8", "passedColor" to "#64748B"),
         "gold" to mapOf("bgColor" to "#000000", "bg2Color" to "#1A1405", "cardColor" to "#E8C766", "textColor" to "#F5E6B3", "mutedColor" to "#A8924A", "accentColor" to "#FFD54A", "passedColor" to "#7A6A33"),
@@ -230,7 +234,7 @@ object Settings {
     fun set(key: String, raw: String, fromSystem: Boolean = false): Boolean {
         val f = Schema.get(key) ?: return false
         val v = Schema.sanitize(f, raw) ?: return false
-        if (values[key] == v) return true
+        if (values[key] == v && key != "preset") return true
         if (f is FEvents) {
             // Validate newly entered wall-clock times in the device's timezone.
             // Existing entries survive timezone changes; a skipped local hour never gets a guessed target.
@@ -241,7 +245,11 @@ object Settings {
         values[key] = v
         prefs.edit().putString(key, v).apply()
         when (key) {
-            "preset" -> Schema.presetColors[v]?.forEach { (k, c) -> set(k, c) }
+            "preset" -> {
+                Schema.presetColors[v]?.forEach { (k, c) -> set(k, c) }
+                set("dynamicSky", "false")
+                set("bgGradient", "true")
+            }
             "language" -> if (!fromSystem) applyLocale()
         }
         return true

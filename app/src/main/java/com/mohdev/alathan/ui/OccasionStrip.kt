@@ -55,6 +55,13 @@ internal fun estimatedHijriLine(now: Long, lang: String, arabic: Boolean, adjust
     return Fmt.digits("≈ ${h.day} ${hijriMonths[h.month - 1].get(lang)} ${h.year}" + if (lang == "ar") " هـ" else " AH", arabic)
 }
 
+/** Only today's verified row supplies mosque adjustment / forced day. */
+internal fun mosqueHijriLine(now: Long, lang: String, arabic: Boolean, adjustment: Int, day: DayTimes?): String {
+    val h = OccasionCalendar.mosqueDate(now, adjustment, day?.hijriDateForceTo30 == true)
+    val estimated = day?.hijriAdjustment == null || day.hijriDateForceTo30 == null || day.stale || Settings.str("hijriCorrection") != "auto"
+    return Fmt.digits((if (estimated) "≈ " else "") + "${h.day} ${hijriMonths[h.month - 1].get(lang)} ${h.year}" + if (lang == "ar") " هـ" else " AH", arabic)
+}
+
 private fun duration(at: Long, now: Long): String {
     val seconds = ((at - now + 999L) / 1000L).coerceAtLeast(0L)
     return String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)

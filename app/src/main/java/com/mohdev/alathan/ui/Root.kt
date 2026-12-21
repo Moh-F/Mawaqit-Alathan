@@ -189,19 +189,19 @@ fun AppContent() {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compactWidth = maxWidth < 700.dp
+        val compactWidth = maxWidth <= maxHeight
         if (compactWidth) {
             Box(Modifier.fillMaxSize()) { MainScreen() }
             if (AppState.settingsOpen) {
                 SettingsPanel(Modifier.fillMaxSize())
             }
         } else {
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxSize()) { MainScreen() }
-                if (AppState.settingsOpen) SettingsPanel(Modifier.width(460.dp))
+            Box(Modifier.fillMaxSize()) {
+                MainScreen()
+                if (AppState.settingsOpen) SettingsPanel(Modifier.align(Alignment.CenterEnd).width((maxWidth * .55f).coerceIn(320.dp, 600.dp)))
             }
         }
-        if (Settings.bool("showRibbon") || BuildConfig.DEBUG) {
+        if (Settings.bool("showRibbon") && compactWidth && !AppState.settingsOpen) {
             VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
         }
     }

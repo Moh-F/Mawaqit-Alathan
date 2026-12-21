@@ -53,6 +53,27 @@ internal object OccasionCalendar {
     fun date(now: Long, adjustment: Int = 0, zone: TimeZone = TimeZone.getDefault()): HijriDate =
         hijri(localJdn(now, zone) + adjustment.coerceIn(-2, 2))
 
+    /**
+     * MAWAQIT's Kuwaiti arithmetic calendar for the displayed mosque date, in contrast
+     * to the civil estimate used for prospective occasions. See MAWAQIT's official
+     * mawaqit-py Hijri documentation. Never changes the prayer calendar.
+     */
+    fun mosqueDate(now: Long, adjustment: Int, force30: Boolean, zone: TimeZone = TimeZone.getDefault()): HijriDate {
+        val elapsed = localJdn(now, zone) + adjustment.coerceIn(-2, 2) - 1_948_084L
+        val cycle = Math.floorDiv(elapsed, 10_631L)
+        val withinCycle = Math.floorMod(elapsed, 10_631L)
+        val yearDays = 10_631.0 / 30.0
+        val yearInCycle = kotlin.math.floor((withinCycle - 8.01 / 60.0) / yearDays).toLong()
+        val dayOfYear = withinCycle - kotlin.math.floor(yearInCycle * yearDays + 8.01 / 60.0).toLong()
+        val month = kotlin.math.floor((dayOfYear + 28.5001) / 29.5).toInt().coerceIn(1, 12)
+        val day = (dayOfYear - kotlin.math.floor(29.5001 * month - 29).toLong()).toInt()
+        val year = (cycle * 30 + yearInCycle).toInt()
+        if (!force30) return HijriDate(year, month, day)
+        return if (day != 1) HijriDate(year, month, 30)
+        else if (month == 1) HijriDate(year - 1, 12, 30)
+        else HijriDate(year, month - 1, 30)
+    }
+
     /** On an occasion itself return 0, rather than immediately jumping to next year. */
     fun daysUntil(event: Occasion, now: Long, adjustment: Int = 0, zone: TimeZone = TimeZone.getDefault()): Int {
         val today = localJdn(now, zone) + adjustment.coerceIn(-2, 2)

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mohdev.alathan.core.Settings
+import com.mohdev.alathan.core.AppLog
 import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.data.PhotoCredit
 import com.mohdev.alathan.data.PhotoFrame
@@ -122,7 +123,8 @@ internal fun rememberBoardPhoto(): PhotoFrame? {
                 rateUntil = current + e.waitMs.coerceAtMost(Long.MAX_VALUE - current)
                 retryAt = rateUntil
                 PhotoPanelState.status = PhotoStatus.OFFLINE
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.w("photo", "Photo unavailable: ${e.javaClass.simpleName}")
                 retryAt = System.currentTimeMillis() + 120_000L
                 PhotoPanelState.status = PhotoStatus.OFFLINE
             }

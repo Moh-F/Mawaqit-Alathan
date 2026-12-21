@@ -79,3 +79,7 @@
 
 ## قاعدة التحديث (إلزامية)
 في نهاية كل مهمة/PR: حدّث «آخر تحديث» والإصدار، أضف سطراً في «ما تم إنجازه»، انقل أي قرار جديد إلى «قرارات متفق عليها»، وحدّث «مفتوح / معروف». التعديل ضمن نفس الـ PR.
+
+
+### 2026-12-21 — Google TV build 80 feedback
+- Build 80 installed, but not accepted visually or functionally on Google TV. Draft PR #19 remains unmerged. Reworked the landscape board using bounded height, stable clock geometry, centered device model, compact counters and explicit menu editors. Modern Oasis/Sand presets; previous saved source and custom settings retained. Version visibility respected in test and release. Mosque display date uses MAWAQIT's documented Kuwaiti calendar and optional forced day; verification on the real mosque page still required. Commons retry/diagnostics and smaller thumbnails added; real photo retrieval and remote keyboard/navigation require device testing. No new prayer source or release.

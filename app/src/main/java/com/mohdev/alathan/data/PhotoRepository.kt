@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.text.Html
 import android.util.AtomicFile
 import com.mohdev.alathan.BuildConfig
+import com.mohdev.alathan.core.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -61,58 +63,55 @@ internal object PhotoRepository {
             val credit = PhotoCredit(c.getString("title"), c.optString("artist"), c.optString("license"),
                 c.optString("sourceUrl"), c.optString("licenseUrl"), c.optString("attribution"),
                 c.optString("extraCredit"), c.optString("customHost"))
-            val candidate = PhotoCandidate(json.getString("imageUrl"), credit)
-            val host = PhotoPolicy.httpsUri(candidate.imageUrl)?.host ?: error("cache host")
-            require(if (credit.isCustom) host.equals(credit.customHost, true)
-                else host.equals("upload.wikimedia.org", true) && PhotoPolicy.validWikiCredit(credit))
-            val fetchedAt = json.getLong("fetchedAt")
-            require(fetchedAt > 0L)
-            PhotoFrame(decode(bytes), candidate, fetchedAt)
-        }.getOrNull()
-    }
-
-    suspend fun next(ctx: Context, source: String, links: List<String>, previous: String?): PhotoFrame = downloadMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val candidate = if (source == "links") {
+            val candidates = if (source == "links") {
                 val alternatives = links.filterNot { it == previous }.ifEmpty { links }
-                val link = alternatives.randomOrNull() ?: error("no links")
-                val host = PhotoPolicy.httpsUri(link)?.host ?: error("invalid link")
-                PhotoCandidate(link, PhotoCredit(title = "", customHost = host))
-            } else {
-                wikiPick(source, previous)
-            }
+                alternatives.shuffled().map { link ->
+                    val host = PhotoPolicy.httpsUri(link)?.host ?: error("invalid link")
+                    PhotoCandidate(link, PhotoCredit(title = "", customHost = host))
+                }
+            } else wikiChoices(source, previous)
             val allowed = if (source == "links") null else setOf("upload.wikimedia.org")
-            val bytes = read(candidate.imageUrl, PhotoPolicy.MAX_IMAGE_BYTES, allowed, true)
-            coroutineContext.ensureActive()
-            val frame = PhotoFrame(decode(bytes), candidate, System.currentTimeMillis())
-            coroutineContext.ensureActive()
-            // Cache failure must not discard an otherwise valid displayed image.
-            runCatching { save(ctx, key(source, links), frame, bytes) }
-            frame
+            for (candidate in candidates.take(3)) {
+                try {
+                    val bytes = read(candidate.imageUrl, PhotoPolicy.MAX_IMAGE_BYTES, allowed, true)
+                    coroutineContext.ensureActive()
+                    val frame = PhotoFrame(decode(bytes), candidate, System.currentTimeMillis())
+                    coroutineContext.ensureActive()
+                    runCatching { save(ctx, key(source, links), frame, bytes) }
+                    return@withContext frame
+                } catch (e: CancellationException) { throw e }
+                catch (e: PhotoRateLimit) { throw e }
+                catch (e: Exception) {
+                    // Do not log personal URLs or the provider's raw response.
+                    AppLog.w("photo", "Image candidate failed: ${e.javaClass.simpleName}")
+                }
+            }
+            error("no downloadable photos")
         }
     }
 
-    private suspend fun wikiPick(source: String, previous: String?): PhotoCandidate {
+    private suspend fun wikiChoices(source: String, previous: String?): List<PhotoCandidate> {
         val search = when (source) {
             "nature" -> "landscape"
             "islamic" -> "mosque"
             else -> error("unknown source")
         }
-        val offset = (0..35).random()
-        val queries = listOf(
-            "incategory:\"Featured_pictures_on_Wikimedia_Commons\" filetype:bitmap $search" to offset,
-            "filetype:bitmap $search" to 0,
-        )
+        val queries = listOf("filetype:bitmap $search" to (0..20).random(), "$search" to 0)
         for ((query, off) in queries) {
-            val q = URLEncoder.encode(query, "UTF-8")
-            val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search" +
-                "&gsrnamespace=6&gsrlimit=20&gsroffset=$off&gsrsearch=$q" +
-                "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1920" +
-                "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution%7CCredit%7CObjectName"
-            val json = JSONObject(String(read(url, PhotoPolicy.MAX_JSON_BYTES, setOf("commons.wikimedia.org"), false), Charsets.UTF_8))
-            val choices = PhotoPolicy.wikiCandidates(json) { html -> Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
-            val fresh = choices.filterNot { it.imageUrl == previous }.ifEmpty { choices }
-            fresh.randomOrNull()?.let { return it }
+            try {
+                val q = URLEncoder.encode(query, "UTF-8")
+                val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search" +
+                    "&gsrnamespace=6&gsrlimit=25&gsroffset=$off&gsrsearch=$q" +
+                    "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280" +
+                    "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution%7CCredit%7CObjectName"
+                val json = JSONObject(String(read(url, PhotoPolicy.MAX_JSON_BYTES, setOf("commons.wikimedia.org"), false), Charsets.UTF_8))
+                val choices = PhotoPolicy.wikiCandidates(json) { html -> Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
+                val fresh = choices.filterNot { it.imageUrl == previous }.ifEmpty { choices }
+                if (fresh.isNotEmpty()) return fresh.shuffled()
+                AppLog.w("photo", "Commons search yielded no eligible licensed landscape images")
+            } catch (e: CancellationException) { throw e }
+            catch (e: PhotoRateLimit) { throw e }
+            catch (e: Exception) { AppLog.w("photo", "Commons query failed: ${e.javaClass.simpleName}") }
         }
         error("no licensed photos")
     }
@@ -143,7 +142,10 @@ internal object PhotoRepository {
                     current = uri.resolve(location).toString()
                     return@repeat
                 }
-                check(status == 200)
+                if (status != 200) {
+                    AppLog.w("photo", "Provider HTTP $status (${if (image) "image" else "metadata"})")
+                    error("photo HTTP $status")
+                }
                 val type = c.contentType.orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
                 check(if (image) type.startsWith("image/") || type == "application/octet-stream" else type == "application/json")
                 val declared = c.contentLengthLong

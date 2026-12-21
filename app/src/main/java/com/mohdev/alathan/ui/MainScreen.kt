@@ -19,6 +19,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import com.mohdev.alathan.BuildConfig
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -45,11 +48,11 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ceil
 
 private enum class TileState { PAST, NEXT, FUTURE }
-private val Gold = Color(0xFFF4C95D)
-private val Glass = Color(0x66070D18)
+private val Gold = Color(0xFFEACD90)
+private val Glass = Color(0x960B1B25)
+private val LocalMosqueHijriLine = staticCompositionLocalOf { "" }
 
 @Composable
 fun MainScreen() {
@@ -92,12 +95,13 @@ fun MainScreen() {
         Settings.bool("bgGradient") -> Brush.verticalGradient(listOf(bg, Settings.color("bg2Color")))
         else -> SolidColor(bg)
     }
+    // Keep clock and prayer geometry fixed; optional protection moves only the decorative field.
     val shift = if (Settings.bool("burnIn")) (((now / 60_000) % 5).toInt() - 2) * 2 else 0
 
-    CompositionLocalProvider(LocalBoardPhoto provides (photo != null)) {
+    CompositionLocalProvider(LocalBoardPhoto provides (photo != null), LocalMosqueHijriLine provides mosqueHijriLine(now, lang, arabic, adjustment, day)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
-            if (photo != null) BoardPhoto(photo, Modifier.fillMaxSize()) else StarField(Modifier.fillMaxSize())
-            val compact = maxWidth < 700.dp || maxHeight > maxWidth
+            if (photo != null) BoardPhoto(photo, Modifier.fillMaxSize()) else StarField(Modifier.fillMaxSize().offset(x = shift.dp, y = shift.dp))
+            val compact = maxWidth <= maxHeight
             val photoSpace = if (photo != null) 36f else 0f
             val margin = BoardLayoutPolicy.margin(maxWidth.value, maxHeight.value - photoSpace, Settings.int("screenPad"), compact)
             val zoom = BoardLayoutPolicy.zoom(maxWidth.value - 2 * margin, maxHeight.value - photoSpace - 2 * margin, compact, Settings.int("boardScale"))
@@ -105,7 +109,7 @@ fun MainScreen() {
             val boardDensity = remember(parentDensity, zoom) { Density(parentDensity.density * zoom, parentDensity.fontScale) }
             Column(
                 Modifier.fillMaxSize().padding(bottom = photoSpace.dp)
-                    .padding(margin.dp).offset(x = shift.dp, y = shift.dp),
+                    .padding(margin.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               CompositionLocalProvider(
@@ -125,13 +129,13 @@ fun MainScreen() {
                 } else if (compact) {
                     CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
                 } else {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxSize()) {
                         WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
                     }
                 }
               }
             }
-            photo?.let { frame ->
+            photo?.takeIf { !AppState.settingsOpen }?.let { frame ->
                 PhotoCreditBar(frame.candidate.credit, lang, onClick = { photoDetails = frame.candidate.credit },
                     modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = (maxWidth - 120.dp).coerceAtLeast(120.dp)))
             }
@@ -234,7 +238,7 @@ private fun skyBrush(prayers: List<Prayer>, now: Long, fallbackTop: Color, fallb
         "sunset" -> listOf(Color(0xFF2C1240), Color(0xFF8C2F45), Color(0xFFEF8A4C))
         else -> listOf(Color(0xFF1C2A63), Color(0xFF0A1233), Color(0xFF03061A))
     }
-    return Brush.verticalGradient(colors)
+    return Brush.verticalGradient(colors.map { androidx.compose.ui.graphics.lerp(it, Color(0xFF071923), .60f) })
 }
 @Composable
 private fun StarField(modifier: Modifier = Modifier) {
@@ -262,7 +266,11 @@ private fun StarField(modifier: Modifier = Modifier) {
 @Composable
 private fun BoardHeader(mosque: String?, status: PrayerTimesStatus, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(mosque ?: "Mawaqit", color = Gold,
+        if (Settings.bool("showDeviceName")) {
+            Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+        Text("Mawaqit Alathan", color = boardTextColor("mutedColor"), fontSize = 14.sp)
+        Text(mosque ?: "Mawaqit Alathan", color = Gold,
             fontSize = (if (compact) 22 else 28).sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
         Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
             fontSize = Settings.int("dateSize").coerceIn(12, if (compact) 28 else 90).sp, textAlign = TextAlign.Center)
@@ -270,9 +278,6 @@ private fun BoardHeader(mosque: String?, status: PrayerTimesStatus, now: Long, l
             TimesStatusBadge(savedTimesText(lang), warning = true)
         } else if (status == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus")) {
             TimesStatusBadge(Names.timesOnline.get(lang), warning = false)
-        }
-        if (Settings.bool("showDeviceName")) {
-            Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
 }
@@ -321,55 +326,176 @@ private fun ClockWithPills(now: Long, lang: String, arabic: Boolean, h24: Boolea
 
 @Composable
 private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, prayerStatus: PrayerTimesStatus) {
-    val position = Settings.str("sunrisePosition")
+    val accent = boardTextColor("accentColor")
+    val ink = boardTextColor("textColor")
+    val muted = boardTextColor("mutedColor")
     val sunrise = today.firstOrNull { it.id == "sunrise" }?.time.takeIf { Settings.bool("showSunrise") }
-    val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), false)
-    val weatherWithClock = weather != null && Settings.str("weatherPosition") == "clock"
-    BoardHeader(mosque, prayerStatus, now, lang, arabic, false)
-    if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
-    if (reminder != null) {
-        Spacer(Modifier.height(6.dp))
-        EveningReminderBanner(reminder, lang)
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 32).dp)
+    val statusText = when {
+        prayerStatus == PrayerTimesStatus.SAVED -> savedTimesText(lang)
+        prayerStatus == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus") -> Names.timesOnline.get(lang)
+        else -> ""
     }
-    if (topOccasions && occasions.isNotEmpty()) {
-        Spacer(Modifier.height(6.dp))
-        OccasionStrip(occasions, now, lang, false)
-    }
-    Spacer(Modifier.height(16.dp))
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val sideSun = sunrise.takeIf { position == "clock" }
-        val sideFri = jumua.takeIf { position == "clock" }
-        if (weatherWithClock && weather != null && maxWidth >= 960.dp) {
-            val cardWidth = (maxWidth * .25f).coerceIn(220.dp, 300.dp)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.weight(1f)) { ClockWithPills(now, lang, arabic, h24, false, adjustment, sideSun, sideFri) }
-                WeatherCard(weather, lang, arabic, now, Modifier.width(cardWidth))
+    val cal = Calendar.getInstance().apply { timeInMillis = now }
+    val hour = cal.get(Calendar.HOUR_OF_DAY)
+    val shownHour = if (h24) hour else (hour + 11) % 12 + 1
+    val clock = Fmt.digits(String.format(Locale.US, "%02d:%02d", shownHour, cal.get(Calendar.MINUTE)), arabic)
+    val seconds = Fmt.digits(String.format(Locale.US, "%02d", cal.get(Calendar.SECOND)), arabic)
+    val suffix = if (h24) "" else if (hour < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
+    val hasOccasions = occasions.isNotEmpty() || reminder != null
+    val showNext = Settings.bool("showCountdown") && next != null && target != null
+    val visible = list.withIndex().filter { it.value.id != "sunrise" || BoardLayoutPolicy.sunriseTileVisible(Settings.str("sunrisePosition"), tomorrow) }
+    // A finite vertical budget: no scrolling is required to see any prayer on a landscape board.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gap = (Settings.int("cardGap") * .65f).coerceIn(2f, (maxHeight.value * .025f).coerceAtLeast(2f)).dp
+        val compactGap = (Settings.int("cardPad") * .22f).coerceIn(2f, (maxHeight.value * .014f).coerceAtLeast(2f)).dp
+        val scale = Settings.int("boardScale").coerceIn(60,160) / 100f
+        val titleSize = (maxHeight.value * .048f * scale).toInt().coerceIn(12, 36)
+        val labelSize = (maxHeight.value * .030f * scale).toInt().coerceIn(10, 23)
+        val columns = BoardLayoutPolicy.tvColumns(visible.size, Settings.str("layout"))
+        val rowCount = ((visible.size + columns - 1) / columns).coerceAtLeast(1)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            // Fixed header: brand / device / status, then mosque and calendar.
+            Column(Modifier.fillMaxWidth().weight(.20f), verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                Row(Modifier.fillMaxWidth().weight(.33f), verticalAlignment = Alignment.CenterVertically) {
+                    FitBoardText("Mawaqit Alathan", accent, labelSize, FontWeight.Bold,
+                        textAlign = TextAlign.Start, modifier = Modifier.weight(1f).fillMaxHeight())
+                    FitBoardText(if (Settings.bool("showDeviceName")) android.os.Build.MODEL else "", muted, labelSize,
+                        modifier = Modifier.weight(1f).fillMaxHeight())
+                    FitBoardText(if (Settings.bool("showRibbon")) "v${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}" else "", muted, labelSize,
+                        textAlign = TextAlign.End, modifier = Modifier.weight(1f).fillMaxHeight())
+                }
+                FitBoardText(mosque ?: "Mawaqit Alathan", ink, titleSize, FontWeight.Bold, modifier = Modifier.weight(.40f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth().weight(.27f), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                    FitBoardText(dateLine(now, lang, arabic), muted, labelSize, modifier = Modifier.weight(1f).fillMaxHeight())
+                    if (Settings.bool("showHijri")) FitBoardText(LocalMosqueHijriLine.current, accent,
+                        labelSize, modifier = Modifier.weight(1f).fillMaxHeight())
+                    if (statusText.isNotEmpty()) FitBoardText(statusText,
+                        if (prayerStatus == PrayerTimesStatus.SAVED) Color(0xFFFFAAA4) else Color(0xFF81E3B0),
+                        labelSize, FontWeight.Bold, modifier = Modifier.weight(1.35f).fillMaxHeight())
+                }
             }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ClockWithPills(now, lang, arabic, h24, false, adjustment, sideSun, sideFri)
-                if (weatherWithClock && weather != null) {
-                    Spacer(Modifier.height(8.dp))
-                    WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
+
+            // Symmetric sides reserve identical widths; optional data never shifts the clock.
+            Row(Modifier.fillMaxWidth().weight(if (rowCount > 2) .30f else .43f),
+                horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(.24f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    if (sunrise != null && Settings.str("sunrisePosition") != "cards") {
+                        TvValueCard(Names.sunrise.get(lang), Fmt.time(sunrise, h24, lang, arabic), labelSize, titleSize, Modifier.weight(1f).fillMaxWidth())
+                    }
+                    if (jumua != null) TvValueCard(Names.jumua.get(lang), Fmt.time(jumua, h24, lang, arabic), labelSize, titleSize, Modifier.weight(1f).fillMaxWidth())
+                    if ((sunrise == null || Settings.str("sunrisePosition") == "cards") && jumua == null) Spacer(Modifier.weight(1f))
+                }
+                Column(Modifier.weight(.52f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                    if (Settings.bool("showClock")) {
+                        Row(Modifier.fillMaxWidth().weight(if (showNext) .62f else 1f),
+                            horizontalArrangement = Arrangement.spacedBy(compactGap), verticalAlignment = Alignment.CenterVertically) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                FitBoardText(clock, ink, Settings.int("clockSize"), FontWeight.Medium, FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f).fillMaxHeight())
+                                if (Settings.bool("showSeconds") || suffix.isNotEmpty()) {
+                                    Column(Modifier.weight(.22f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                                        if (Settings.bool("showSeconds")) FitBoardText(seconds, accent, titleSize, FontWeight.Medium, FontFamily.Monospace)
+                                        if (suffix.isNotEmpty()) FitBoardText(suffix, muted, labelSize, FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (showNext && next != null && target != null) {
+                        Column(Modifier.fillMaxWidth().weight(if (Settings.bool("showClock")) .38f else 1f)
+                            .background(accent.copy(alpha = .09f), shape).border(1.dp, accent.copy(alpha = .4f), shape)
+                            .padding(horizontal = gap, vertical = compactGap),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            FitBoardText(Names.next.get(lang) + " · " + (Names.prayer[next.id]?.get(lang) ?: next.id) +
+                                if (tomorrow) " · " + Names.tomorrow.get(lang) else "",
+                                accent, labelSize, FontWeight.Bold, modifier = Modifier.weight(.38f).fillMaxWidth())
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                FitBoardText(Fmt.hms(((target - now + 999L) / 1000L).coerceAtLeast(0L), arabic), ink,
+                                    Settings.int("countdownSize"), FontWeight.Medium, FontFamily.Monospace,
+                                    modifier = Modifier.weight(.62f).fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+                Column(Modifier.weight(.24f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    if (weather != null) {
+                        val data = weather.data?.takeIf { now - it.fetchedAt in -60_000L..com.mohdev.alathan.data.WeatherRepository.MAX_STALE_MS }
+                        Column(Modifier.weight(1f).fillMaxWidth().background(Glass, shape).padding(gap),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            FitBoardText(data?.location?.label ?: Tri("الطقس", "Weather", "Wetter").get(lang), muted, labelSize,
+                                modifier = Modifier.weight(.25f).fillMaxWidth())
+                            FitBoardText(data?.let { Fmt.digits("${it.temperature.roundToInt()}°C", arabic) } ?: "—", ink,
+                                titleSize * 2, FontWeight.Medium, modifier = Modifier.weight(.55f).fillMaxWidth())
+                            FitBoardText("Open-Meteo · GeoNames", muted, labelSize / 2 + 3, modifier = Modifier.weight(.20f).fillMaxWidth())
+                        }
+                    }
+                    if (Settings.bool("showMoon")) {
+                        val moon = moonState(now)
+                        val glyph = listOf("🌑","🌒","🌓","🌔","🌕","🌖","🌗","🌘")[moon.phaseIndex]
+                        TvValueCard(Tri("القمر", "Moon", "Mond").get(lang), "$glyph ${(moon.illumination * 100).toInt()}%", labelSize, titleSize,
+                            Modifier.weight(if (weather == null) 1f else .5f).fillMaxWidth())
+                    }
+                    if (weather == null && !Settings.bool("showMoon")) Spacer(Modifier.weight(1f))
+                }
+            }
+
+            if (visible.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().weight(if (rowCount > 2) .42f else .28f), verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                    visible.chunked(columns).forEach { group ->
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            group.forEach { (index, prayer) ->
+                                val isNext = index == nextIndex
+                                val past = !tomorrow && nextIndex >= 0 && index < nextIndex
+                                val cardBg = if (isNext) accent.copy(alpha = .15f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity") / 100f)
+                                Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(cardBg)
+                                    .border(if (isNext) 2.dp else 1.dp, if (isNext) accent else muted.copy(alpha = .22f), shape)
+                                    .padding(horizontal = gap, vertical = compactGap),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    val label = Names.prayer[prayer.id]?.get(lang) ?: prayer.id
+                                    FitBoardText(label, if (isNext) accent else if (past) boardTextColor("passedColor") else muted,
+                                        Settings.int("nameSize"), FontWeight.Bold, modifier = Modifier.weight(.30f).fillMaxWidth())
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        FitBoardText(Fmt.time(prayer.time, h24, lang, arabic), ink, Settings.int("timeSize"),
+                                            FontWeight.Medium, numberFont(), modifier = Modifier.weight(.48f).fillMaxWidth())
+                                    }
+                                    if (Settings.bool("showIqama")) FitBoardText(prayer.iqama?.let {
+                                        Names.iqama.get(lang) + " " + Fmt.time(it, h24, lang, arabic)
+                                    } ?: " ", muted, Settings.int("iqamaSize"), modifier = Modifier.weight(.22f).fillMaxWidth())
+                                }
+                            }
+                            repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+            if (hasOccasions) {
+                Row(Modifier.fillMaxWidth().weight(.13f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    val count = minOf(3, occasions.size)
+                    repeat(count) { i ->
+                        val row = occasions[((now / 12_000L).toInt() % occasions.size + i) % occasions.size]
+                        TvValueCard(row.label + if (row.estimated) " ≈" else "", row.value, labelSize,
+                            titleSize, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    reminder?.let {
+                        TvValueCard(Tri("تذكير", "Reminder", "Erinnerung").get(lang), it.title + if (it.estimated) " ≈" else "",
+                            labelSize, labelSize + 4, Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
             }
         }
     }
-    Spacer(Modifier.height(Settings.int("headerGap").dp))
-    if (Settings.bool("showCountdown") && next != null && target != null) {
-        NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.widthIn(max = 760.dp).fillMaxWidth())
-        Spacer(Modifier.height(20.dp))
+}
+
+@Composable
+private fun TvValueCard(label: String, value: String, labelSize: Int, valueSize: Int, modifier: Modifier) {
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 32).dp)
+    Column(modifier.clip(shape).background(Glass).border(1.dp, boardTextColor("mutedColor").copy(alpha = .20f), shape)
+        .padding(horizontal = 8.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        FitBoardText(label, boardTextColor("mutedColor"), labelSize, modifier = Modifier.weight(.4f).fillMaxWidth())
+        FitBoardText(value, boardTextColor("accentColor"), valueSize, FontWeight.Bold, modifier = Modifier.weight(.6f).fillMaxWidth())
     }
-    PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, false)
-    if (!topOccasions && occasions.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        OccasionStrip(occasions, now, lang, false)
-    }
-    if (!weatherWithClock && weather != null) {
-        Spacer(Modifier.height(12.dp))
-        WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
-    }
-    if (hint) Text(Names.hint.get(lang), color = boardTextColor("mutedColor").copy(alpha = .55f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -422,7 +548,7 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
     val clock = if (h24) Fmt.digits(String.format(Locale.US, "%02d:%02d%s", hour, minute, second), arabic) else {
         val h12 = if (hour % 12 == 0) 12 else hour % 12
         val suffix = if (hour < 12) (if (lang == "ar") "ص" else "AM") else (if (lang == "ar") "م" else "PM")
-        Fmt.digits(String.format(Locale.US, "%d:%02d%s %s", h12, minute, second, suffix), arabic)
+        Fmt.digits(String.format(Locale.US, "%02d:%02d%s %s", h12, minute, second, suffix), arabic)
     }
     val size = Settings.int("clockSize").coerceIn(30, if (compact) 120 else 320)
     val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
@@ -433,12 +559,12 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
     Column(Modifier.fillMaxWidth(), horizontalAlignment = horizontal) {
         if (Settings.bool("showClock")) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                FitBoardText(clock, boardTextColor("textColor"), size, clockWeight, numberFont(), textAlign)
+                FitBoardText(clock, boardTextColor("textColor"), size, clockWeight, FontFamily.Monospace, textAlign)
             }
         }
         if (showHijri || showMoon) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val date = estimatedHijriLine(now, lang, arabic, adjustment)
+                val date = LocalMosqueHijriLine.current
                 val dateSize = Settings.int("dateSize").coerceIn(12, if (compact) 32 else 90)
                 if (showHijri && showMoon && (compact || maxWidth < 500.dp || Settings.int("moonScale") > 160)) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -478,18 +604,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
     val start = previous?.let { runCatching { NextPrayer.atTime(now, it.time, 0) }.getOrNull() }
     val duration = if (start != null && target > start) (target - start).toFloat() else 0f
     val elapsed = if (duration > 0f) ((now - start!!).toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val ringValue = if (duration > 0f) 1f - elapsed else 1f
-    val ringNumber = when {
-        secs >= 3600 -> "${secs / 3600}:${String.format(Locale.US, "%02d", (secs / 60) % 60)}"
-        secs >= 60 -> ceil(secs / 60.0).toInt().toString()
-        else -> secs.toString()
-    }
     val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
-    val ringUnit = when {
-        secs >= 3600 -> Names.hour.get(lang)
-        secs >= 60 -> Names.minute.get(lang)
-        else -> Names.second.get(lang)
-    }
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 80).dp)
     BoxWithConstraints(modifier.clip(shape).background(Color(0x55000000)).border(1.dp, Gold.copy(alpha = .55f), shape)) {
         val pad = (maxWidth.value * .06f).coerceAtMost(Settings.int("cardPad").toFloat()).dp
@@ -514,31 +629,7 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
                 }
             }
         }
-        val ring: @Composable () -> Unit = {
-            Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(progress = { ringValue }, modifier = Modifier.fillMaxSize(), color = Gold,
-                    trackColor = Color.White.copy(alpha = .16f), strokeWidth = 6.dp)
-                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        FitBoardText(Fmt.digits(ringNumber, arabic), Color.White, 20, FontWeight.Bold, numberFont())
-                    }
-                    FitBoardText(ringUnit, boardTextColor("mutedColor"), 11)
-                }
-            }
-        }
-        if (maxWidth >= 350.dp) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                content(Modifier.weight(1f))
-                ring()
-            }
-        } else {
-            Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                content(Modifier.fillMaxWidth())
-                ring()
-            }
-        }
+        content(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 12.dp))
     }
 }
 

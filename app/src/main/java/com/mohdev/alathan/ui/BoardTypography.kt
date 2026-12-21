@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -53,18 +54,20 @@ internal fun FitBoardText(
         lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp,
     )
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val maxPx = constraints.maxWidth.coerceAtLeast(1)
-        val fittedSize = remember(text, maxPx, size, base, measurer) {
+        val maxHeightPx = constraints.maxHeight.coerceAtLeast(1)
+        val fittingReference = if (family == FontFamily.Monospace) text.map { if (it.isDigit()) '8' else it }.joinToString("") else text
+        val fittedSize = remember(fittingReference, maxPx, maxHeightPx, size, base, measurer) {
             var low = 1
             var high = size.coerceAtLeast(1)
             while (low < high) {
                 val mid = (low + high + 1) / 2
                 val result = measurer.measure(
-                    text = AnnotatedString(text), style = base.copy(fontSize = mid.sp),
-                    softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxPx),
+                    text = AnnotatedString(fittingReference), style = base.copy(fontSize = mid.sp),
+                    softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxPx, maxHeight = maxHeightPx),
                 )
-                if (result.didOverflowWidth) high = mid - 1 else low = mid
+                if (result.didOverflowWidth || result.didOverflowHeight) high = mid - 1 else low = mid
             }
             low
         }

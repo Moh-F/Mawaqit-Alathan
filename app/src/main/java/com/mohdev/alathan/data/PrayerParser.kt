@@ -90,6 +90,7 @@ object PrayerParser {
         val hijri = conf.opt("hijriAdjustment")?.toString()?.toIntOrNull()?.takeIf { it in -2..2 }
         val imsak = conf.opt("imsakNbMinBeforeFajr")?.toString()?.toIntOrNull()?.takeIf { it in 1..60 }
         return DayTimes(date, prayers, "mawaqit", name, jumua, now, mosqueUrl,
-            hijriAdjustment = hijri, imsakBeforeFajr = imsak)
+            hijriAdjustment = hijri, imsakBeforeFajr = imsak,
+            hijriDateForceTo30 = parseMosqueBoolean(conf.opt("hijriDateForceTo30")))
     }
 }

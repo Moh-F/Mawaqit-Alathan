@@ -2,6 +2,11 @@
 package com.mohdev.alathan.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -18,6 +23,7 @@ import com.mohdev.alathan.data.WeatherLocationException
 import com.mohdev.alathan.data.WeatherRepository
 import kotlinx.coroutines.CancellationException
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun WeatherSearchDialog(lang: String, initial: String, onSelect: (WeatherLocation) -> Unit, onDismiss: () -> Unit) {
     fun label(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
@@ -47,6 +53,13 @@ internal fun WeatherSearchDialog(lang: String, initial: String, onSelect: (Weath
         onDismissRequest = onDismiss,
         title = { Text(label("البحث عن مدينة الطقس", "Find weather city", "Wetterort suchen")) },
         text = {
+            val keyboard = LocalSoftwareKeyboardController.current
+            val focus = LocalFocusManager.current
+            fun search() {
+                keyboard?.hide()
+                focus.clearFocus(force = true)
+                if (query.isNotBlank() && !loading) request = ++serial to query.trim()
+            }
             Column(Modifier.fillMaxWidth()) {
                 OutlinedTextField(query, onValueChange = {
                     query = it.take(180)
@@ -55,9 +68,11 @@ internal fun WeatherSearchDialog(lang: String, initial: String, onSelect: (Weath
                     error = null
                     loading = false
                 }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
                     label = { Text(label("المدينة، رمز الدولة (مثال: Saarbrücken, DE)", "City, country code (e.g. Saarbrücken, DE)", "Ort, Ländercode (z. B. Saarbrücken, DE)")) },
                     modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { request = ++serial to query.trim() }, enabled = query.isNotBlank() && !loading) {
+                TextButton(onClick = { search() }, enabled = query.isNotBlank() && !loading) {
                     Text(label("بحث عبر Open-Meteo", "Search via Open-Meteo", "Suche über Open-Meteo"))
                 }
                 if (loading) Text(label("جاري البحث…", "Searching…", "Suche läuft…"))
@@ -72,7 +87,7 @@ internal fun WeatherSearchDialog(lang: String, initial: String, onSelect: (Weath
                     Text(label("اختر المدينة الصحيحة:", "Choose the correct location:", "Richtigen Ort auswählen:"))
                     Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                         cities.forEach { city ->
-                            TextButton(onClick = { onSelect(city) }, modifier = Modifier.fillMaxWidth()) { Text(city.label) }
+                            TextButton(onClick = { keyboard?.hide(); focus.clearFocus(force = true); onSelect(city) }, modifier = Modifier.fillMaxWidth()) { Text(city.label) }
                         }
                     }
                 }

@@ -108,7 +108,8 @@ internal object PhotoPolicy {
             fun clean(name: String) = plain(value(name)).trim()
             val title = clean("ObjectName").ifBlank { page.optString("title").removePrefix("File:") }
             val credit = PhotoCredit(title, clean("Artist"), clean("LicenseShortName"),
-                ii.optString("descriptionurl"), value("LicenseUrl").trim().replaceFirst("http://creativecommons.org/", "https://creativecommons.org/"),
+                ii.optString("descriptionurl").replaceFirst("http://commons.wikimedia.org/", "https://commons.wikimedia.org/"),
+                value("LicenseUrl").trim().replaceFirst("http://creativecommons.org/", "https://creativecommons.org/").replaceFirst("http://www.creativecommons.org/", "https://www.creativecommons.org/"),
                 clean("Attribution"), clean("Credit"))
             // Large or missing attribution is not silently discarded.
             if (listOf(credit.title, credit.artist, credit.attribution, credit.extraCredit).any { it.length > 1000 }) return@mapNotNull null

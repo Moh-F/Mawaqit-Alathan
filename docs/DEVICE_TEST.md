@@ -112,3 +112,13 @@ file path. Enter the key password locally. Verify that the certificate SHA-256
 matches the known fingerprint above, and that the package is
 `com.mohdev.alathan.test`. Install as an **update**, without uninstalling the
 existing app. The mosque URL, weather city, and other settings must remain.
+
+
+## Google TV redesign acceptance (next test build)
+
+- Build 80 installed successfully, but failed visual/remote acceptance. Keep PR in draft.
+- At 720p/1080p/4K, check that all prayer cards and iqama values are visible without scrolling, the clock stays in place across seconds/minutes, device name is centered at the top, and version can be hidden even in the test build.
+- In Settings, open categories using remote OK. Edit mosque URL/city in a dialog, save/cancel or use keyboard Done; keyboard must close. Increase and decrease photo interval and dimming with explicit controls, save and reopen to verify persistence. Check Back returns to the category list.
+- Verify exact Hijri date against the live mosque page; the Kuwaiti arithmetic with mosque correction and optional forced day 30 is used for the displayed date; occasions remain estimates. Do not treat unknown metadata or manual corrections as confirmed mosque dates.
+- Enable nature and mosque photos separately. Check image credit, next photo, offline cache; if unavailable record Alathan/photo log messages (no private URLs).
+- Existing settings and prayer cache must survive install -r. No production release or merge until actual device acceptance.

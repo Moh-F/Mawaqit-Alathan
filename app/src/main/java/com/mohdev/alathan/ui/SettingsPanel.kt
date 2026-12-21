@@ -1,7 +1,19 @@
 // Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
 package com.mohdev.alathan.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,12 +83,12 @@ private sealed class Item {
     class Action(val label: Tri, val run: () -> Unit) : Item()
 }
 
-private val PanelBg = Color(0xEE0E1317)
+private val PanelBg = Color(0xFF101D27)
 private val Fg = Color(0xFFF1F5F2)
-private val Mut = Color(0xFF9FB0A8)
-private val Acc = Color(0xFFE8C766)
+private val Mut = Color(0xFFA8BBC7)
+private val Acc = Color(0xFFEACD90)
 
-/** Right-hand settings panel; changes apply live to the screen on the left. D-pad: up/down = move, left/right = change, OK = toggle. */
+/** Two-level settings menu. OK opens an editor, never changes a numeric value implicitly. */
 @Composable
 fun SettingsPanel(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -93,14 +105,20 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     var searchWeatherCity by remember { mutableStateOf(false) }
     var showFontLicenses by remember { mutableStateOf(false) }
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    var group by remember { mutableStateOf<Tri?>(null) }
+    val systemGroup = Schema.fields.last().group
+    val groups = Schema.fields.map { it.group }.distinct()
+    BackHandler(group != null) { group = null }
+    LaunchedEffect(group) { runCatching { first.requestFocus() } }
 
     val rows = buildList<Item> {
-        var g: Tri? = null
+        if (group == null) {
+            groups.forEach { category -> add(Item.Action(category) { group = category }) }
+            add(Item.Action(Names.close) { AppState.settingsOpen = false })
+        }
         var firstDone = false
-        for (f in Schema.fields) {
-            if (f.group != g) { g = f.group; add(Item.Header(f.group.get(lang))) }
-            val isFirst = !firstDone && f !is FText && f !is FEvents
+        for (f in Schema.fields.filter { it.group == group }) {
+            val isFirst = !firstDone
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
             if (f.key == "mosqueUrl") {
                 add(Item.Action(Tri("استخدام مثال: مسجد بيتي – Saarbrücken", "Use example: Byty Mosque – Saarbrücken", "Beispiel verwenden: Byty-Moschee – Saarbrücken")) {
@@ -129,7 +147,9 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             }
             if (f.key == "lanServer" && LanServer.url.isNotEmpty()) add(Item.Info("${Names.lanOpen.get(lang)}\n${LanServer.url}"))
         }
-        add(Item.Header(Names.settings.get(lang)))
+        if (group == systemGroup) {
+        add(Item.Header(Tri("معلومات وصيانة", "Information & maintenance", "Information & Wartung").get(lang)))
+        add(Item.Info("Mawaqit Alathan · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
         if (!BuildConfig.DEBUG) {
             add(Item.Action(Names.checkUpdate) {
                 scope.launch {
@@ -143,23 +163,28 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         add(Item.Action(Names.viewLog) { AppState.showLog = true })
         add(Item.Action(Names.clearLog) { AppLog.clear(); status = Names.done.get(lang) })
         add(Item.Action(Names.reset) { confirmReset = true })
-        add(Item.Action(Names.close) { AppState.settingsOpen = false })
         add(Item.Info(Names.privacy.get(lang)))
+        }
     }
 
     Column(modifier.fillMaxHeight().background(PanelBg).padding(16.dp)) {
-        Text(Names.settings.get(lang), color = Fg, fontSize = 22.sp)
+        Text("Mawaqit Alathan", color = Acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(group?.get(lang) ?: Names.settings.get(lang), color = Fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        if (group != null) ActionRow(Tri("العودة إلى الأقسام", "All settings categories", "Alle Einstellungsbereiche").get(lang), { group = null })
         if (status.isNotEmpty()) Text(status, color = Acc, fontSize = 14.sp)
         Spacer(Modifier.size(8.dp))
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows) { item ->
+        androidx.compose.runtime.key(group) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(rows.size) { index ->
+                val item = rows[index]
                 when (item) {
                     is Item.Header -> Text(item.text, color = Acc, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
                     is Item.Info -> Text(item.text, color = Mut, fontSize = 13.sp)
-                    is Item.Action -> ActionRow(item.label.get(lang), item.run)
+                    is Item.Action -> ActionRow(item.label.get(lang), item.run, if (group == null && index == 0) Modifier.focusRequester(first) else Modifier)
                     is Item.FieldItem -> FieldRow(item.f, lang, if (item.first) Modifier.focusRequester(first) else Modifier)
                 }
             }
+        }
         }
     }
     photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
@@ -218,14 +243,14 @@ private fun RowShell(modifier: Modifier, onKey: (Key) -> Boolean, content: @Comp
             .onPreviewKeyEvent { e ->
                 // Consume both activation events to avoid a second click on key-up.
                 if (isActivate(e.key)) {
-                    if (e.type == KeyEventType.KeyDown) onKey(e.key)
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onKey(e.key)
                     true
-                } else if (e.type == KeyEventType.KeyDown) onKey(e.key) else false
+                } else false
             }
             .clickable { onKey(Key.Enter) }
-            .background(if (focused) Color(0x33FFFFFF) else Color(0x14FFFFFF), RoundedCornerShape(10.dp))
+            .background(if (focused) Color(0xFF324B55) else Color(0xFF1B303C), RoundedCornerShape(14.dp))
             .border(if (focused) 2.dp else 0.dp, if (focused) Acc else Color.Transparent, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) { content() }
@@ -234,9 +259,10 @@ private fun RowShell(modifier: Modifier, onKey: (Key) -> Boolean, content: @Comp
 private fun isActivate(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
 
 @Composable
-private fun ActionRow(label: String, run: () -> Unit) {
-    RowShell(Modifier, { k -> if (isActivate(k)) { run(); true } else false }) {
-        Text(label, color = Acc, fontSize = 16.sp)
+private fun ActionRow(label: String, run: () -> Unit, modifier: Modifier = Modifier) {
+    RowShell(modifier, { k -> if (isActivate(k)) { run(); true } else false }) {
+        Text(label, color = Fg, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Text("›", color = Acc, fontSize = 20.sp)
     }
 }
 
@@ -253,59 +279,99 @@ private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
         if (open) PersonalOccasionsDialog(lang) { open = false }
         return
     }
-    if (f is FText) {
-        var focused by remember { mutableStateOf(false) }
-        Column(modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
-            Text(label, color = if (focused) Acc else Mut, fontSize = 13.sp)
-            OutlinedTextField(
-                value = Settings.str(f.key),
-                onValueChange = { Settings.set(f.key, it.take(f.maxLength)) },
-                placeholder = if (f.key == "mosqueUrl") ({ Text(Schema.EXAMPLE_MOSQUE_URL, maxLines = 1) }) else null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        return
-    }
     val value = Settings.str(f.key)
-    fun adjust(dir: Int): Boolean {
-        when (f) {
-            is FInt -> Settings.set(f.key, (value.toInt() + dir * f.step).coerceIn(f.min, f.max).toString())
-            is FBool -> Settings.set(f.key, (value != "true").toString())
-            is FChoice -> {
-                val i = f.options.indexOfFirst { it.first == value }.coerceAtLeast(0)
-                Settings.set(f.key, f.options[(i + dir + f.options.size) % f.options.size].first)
-            }
-            is FColor -> {
-                val p = Schema.palette
-                val i = p.indexOf(value.uppercase())
-                val n = if (i < 0) 0 else (i + dir + p.size) % p.size
-                Settings.set(f.key, p[n])
-            }
-            is FText, is FEvents -> return false
-        }
-        return true
-    }
+    var edit by remember(f.key) { mutableStateOf(false) }
     RowShell(modifier, { k ->
         when {
-            k == Key.DirectionRight -> adjust(1)
-            k == Key.DirectionLeft -> adjust(-1)
-            isActivate(k) && (f is FBool) -> adjust(1)
-            isActivate(k) -> adjust(1)
+            isActivate(k) -> {
+                if (f is FBool) Settings.set(f.key, (!Settings.bool(f.key)).toString()) else edit = true
+                true
+            }
             else -> false
         }
     }) {
         Text(label, color = Fg, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Spacer(Modifier.size(12.dp))
         when (f) {
             is FColor -> {
                 Box(Modifier.size(22.dp).background(Settings.color(f.key), RoundedCornerShape(6.dp)).border(1.dp, Mut, RoundedCornerShape(6.dp)))
-                Spacer(Modifier.size(8.dp))
-                Text(value, color = Mut, fontSize = 13.sp)
+                Text("  ›", color = Acc)
             }
             is FBool -> Text(if (value == "true") "● ON" else "○ OFF", color = if (value == "true") Acc else Mut, fontSize = 15.sp)
-            is FChoice -> Text("‹ ${f.options.first { it.first == value }.second.get(lang)} ›", color = Acc, fontSize = 15.sp)
-            is FInt -> Text("‹ $value${f.unit} ›", color = Acc, fontSize = 15.sp)
-            is FText, is FEvents -> {}
+            is FChoice -> Text(f.options.firstOrNull { it.first == value }?.second?.get(lang).orEmpty() + "  ›", color = Acc, fontSize = 14.sp, modifier = Modifier.widthIn(max = 160.dp), maxLines = 2)
+            is FInt -> Text("$value ${f.unit}  ›", color = Acc, fontSize = 15.sp)
+            is FText -> Text(if (value.isBlank()) "—  ›" else value, color = Acc, fontSize = 13.sp, modifier = Modifier.widthIn(max = 140.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            is FEvents -> Unit
         }
     }
+    if (edit) FieldEditor(f, lang) { edit = false }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun FieldEditor(f: Field, lang: String, dismiss: () -> Unit) {
+    var draft by remember(f.key) { mutableStateOf(Settings.str(f.key)) }
+    val apply = { Settings.set(f.key, draft.trim()); dismiss() }
+    val applyLabel = Tri("حفظ", "Save", "Speichern").get(lang)
+    val cancelLabel = Tri("إلغاء", "Cancel", "Abbrechen").get(lang)
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(f.label.get(lang)) },
+        text = {
+            when (f) {
+                is FText -> {
+                    val keyboard = LocalSoftwareKeyboardController.current
+                    val focus = LocalFocusManager.current
+                    OutlinedTextField(
+                        value = draft, onValueChange = { draft = it.take(f.maxLength) },
+                        singleLine = f.key != "photoLinks",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); focus.clearFocus(force = true); apply() }),
+                        placeholder = if (f.key == "mosqueUrl") ({ Text(Schema.EXAMPLE_MOSQUE_URL, maxLines = 1) }) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is FInt -> {
+                    val current = draft.toIntOrNull() ?: f.def
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$current ${f.unit}", color = MaterialTheme.colorScheme.primary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = { draft = (current - f.step).coerceIn(f.min, f.max).toString() },
+                                enabled = current > f.min, modifier = Modifier.weight(1f)) { Text("−", fontSize = 26.sp) }
+                            Button(onClick = { draft = (current + f.step).coerceIn(f.min, f.max).toString() },
+                                enabled = current < f.max, modifier = Modifier.weight(1f)) { Text("+", fontSize = 26.sp) }
+                        }
+                    }
+                }
+                is FChoice -> Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    f.options.forEach { (key, title) ->
+                        TextButton(onClick = { draft = key }, modifier = Modifier.fillMaxWidth()) {
+                            Text((if (draft == key) "●  " else "○  ") + title.get(lang))
+                        }
+                    }
+                }
+                is FColor -> Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    (listOf(draft) + Schema.palette).distinct().forEach { color ->
+                        TextButton(onClick = { draft = color }, modifier = Modifier.fillMaxWidth()) {
+                            val argb = 0xFF000000L or (color.removePrefix("#").toLongOrNull(16) ?: 0L)
+                            Box(Modifier.size(24.dp).background(Color(argb.toInt()), RoundedCornerShape(5.dp)).border(1.dp, Mut, RoundedCornerShape(5.dp)))
+                            Spacer(Modifier.size(12.dp))
+                            Text((if (draft == color) "●  " else "○  ") + color)
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        },
+        confirmButton = {
+            val keyboard = LocalSoftwareKeyboardController.current
+            val focus = LocalFocusManager.current
+            TextButton(onClick = { keyboard?.hide(); focus.clearFocus(force = true); apply() }) { Text(applyLabel) }
+        },
+        dismissButton = {
+            val keyboard = LocalSoftwareKeyboardController.current
+            val focus = LocalFocusManager.current
+            TextButton(onClick = { keyboard?.hide(); focus.clearFocus(force = true); dismiss() }) { Text(cancelLabel) }
+        },
+    )
 }

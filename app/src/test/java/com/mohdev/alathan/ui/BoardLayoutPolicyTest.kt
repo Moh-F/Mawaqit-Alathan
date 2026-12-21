@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun boundedTvColumnsNeverLoseRows() {
+        for (n in 0..6) {
+            assertEquals(n.coerceAtLeast(1), BoardLayoutPolicy.tvColumns(n, "row"))
+            assertEquals(n.coerceIn(1, 3), BoardLayoutPolicy.tvColumns(n, "grid"))
+            assertEquals(1, BoardLayoutPolicy.tvColumns(n, "column"))
+        }
+    }
+
     @Test fun typicalTvSizesFitAllSixTiles() {
         for ((w, h) in listOf(960f to 540f, 1280f to 720f, 1920f to 1080f)) {
             val margin = BoardLayoutPolicy.margin(w, h, 48, false)
