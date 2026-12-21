@@ -91,8 +91,8 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
         if (data == null) {
             val message = when {
                 state.empty -> tri("حدّد موقع الطقس في الإعدادات", "Set weather location in settings", "Wetterort in Einstellungen festlegen")
-                state.failure == WeatherFailure.AMBIGUOUS -> tri("عدة مدن متطابقة؛ أضف الدولة أو الإحداثيات", "Multiple matching cities; add country or coordinates", "Mehrere passende Orte; Land oder Koordinaten angeben")
-                state.failure == WeatherFailure.NOT_FOUND -> tri("الموقع غير موجود؛ تحقّق من الاسم", "Location not found; check the name", "Ort nicht gefunden; Namen prüfen")
+                state.failure == WeatherFailure.AMBIGUOUS -> tri("عدة مدن متطابقة؛ استخدم بحث واختيار المدينة", "Multiple matching cities; choose a city in Settings", "Mehrere passende Orte; Ort in Einstellungen auswählen")
+                state.failure == WeatherFailure.NOT_FOUND -> tri("لم يتطابق الاسم؛ استخدم البحث في الإعدادات", "Name did not match; use city search in Settings", "Name stimmt nicht überein; Ortssuche in Einstellungen nutzen")
                 state.failure == WeatherFailure.INVALID -> tri("تحقّق من صيغة الموقع", "Check location format", "Ortsformat prüfen")
                 state.failure != null || state.data != null -> tri("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
                 else -> tri("جاري جلب الطقس…", "Loading weather…", "Wetter wird geladen…")

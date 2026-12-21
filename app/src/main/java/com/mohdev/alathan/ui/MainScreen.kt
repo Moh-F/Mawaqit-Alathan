@@ -111,7 +111,7 @@ fun MainScreen() {
               ) {
                 if (day == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text((if (AppState.loading) Names.loading else Names.noData).get(lang), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                        Text(prayerStatusText(lang, mosqueUrl), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
                     }
                     if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
                     weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }

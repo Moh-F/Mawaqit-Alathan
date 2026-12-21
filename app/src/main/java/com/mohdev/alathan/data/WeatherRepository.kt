@@ -39,13 +39,21 @@ internal object WeatherRepository {
     // Coordinates are entered as latitude, longitude using decimal points.
     // Reject malformed numeric coordinates instead of sending them to geocoding.
     internal fun coordinates(input: String): WeatherLocation? {
-        val parts = input.trim().split(',').map { it.trim() }
+        val selected = input.trim().split('|')
+        if (selected.size > 2 || (selected.size == 2 && selected[0].isBlank()))
+            throw WeatherLocationException(WeatherFailure.INVALID)
+        val numeric = selected.last().trim()
+        val parts = numeric.split(',').map { it.trim() }
         val lat = parts.firstOrNull()?.toDoubleOrNull()
-        if (lat == null && (parts.size != 2 || parts[1].toDoubleOrNull() == null)) return null
+        if (lat == null && (parts.size != 2 || parts[1].toDoubleOrNull() == null)) {
+            if (selected.size == 2) throw WeatherLocationException(WeatherFailure.INVALID)
+            return null
+        }
         val lon = parts.getOrNull(1)?.toDoubleOrNull()
         if (parts.size != 2 || lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0)
             throw WeatherLocationException(WeatherFailure.INVALID)
-        return WeatherLocation("${parts[0]}, ${parts[1]}", lat, lon)
+        val label = if (selected.size == 2) selected[0].trim() else "${parts[0]}, ${parts[1]}"
+        return WeatherLocation(label, lat, lon)
     }
 
     /** A country code is explicit, never inferred from the device or mosque. */
@@ -56,16 +64,17 @@ internal object WeatherRepository {
         val suffix = parts.getOrNull(1)
         val country = suffix?.takeIf { it.matches(Regex("[A-Za-z]{2}")) }?.uppercase(Locale.ROOT)
         val query = if (country != null) parts[0] else input.trim()
-        val language = lang.takeIf { it in listOf("ar", "en", "de") } ?: "en"
+        // A Latin city query in Arabic UI must not be compared with Arabic-localized results.
+        val language = if (lang == "ar" && parts[0].any { it in 'A'..'Z' || it in 'a'..'z' }) "en"
+            else lang.takeIf { it in listOf("ar", "en", "de") } ?: "en"
         return "https://geocoding-api.open-meteo.com/v1/search?name=${encode(query)}&count=100&language=$language" +
             (country?.let { "&countryCode=$it" } ?: "")
     }
 
-    internal fun selectLocation(json: JSONObject, input: String): WeatherLocation {
-        val city = input.substringBefore(',').trim()
+    private fun candidates(json: JSONObject, input: String): List<Pair<String, WeatherLocation>> {
         val country = input.substringAfter(',', "").trim().takeIf { it.matches(Regex("[A-Za-z]{2}")) }
         val results = json.optJSONArray("results")
-        val matches = mutableListOf<WeatherLocation>()
+        val matches = mutableListOf<Pair<String, WeatherLocation>>()
         for (i in 0 until (results?.length() ?: 0)) {
             val item = results?.optJSONObject(i) ?: continue
             if (country != null && !item.optString("country_code").equals(country, ignoreCase = true)) continue
@@ -74,17 +83,31 @@ internal object WeatherRepository {
             val lon = item.optDouble("longitude")
             if (name.isBlank() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
             val label = listOf(name, item.optString("admin1"), item.optString("country_code"))
-                .filter { it.isNotBlank() }.distinct().joinToString(", ")
-            val place = WeatherLocation(label, lat, lon)
-            if (normalize(name) == normalize(city)) matches.add(place)
+                .filter { it.isNotBlank() }.distinct().joinToString(", ").replace('|', ' ').take(180)
+            matches.add(name to WeatherLocation(label, lat, lon))
         }
-        // Never silently choose the top-ranked result among multiple same-name cities.
-        val choices = matches.distinctBy { it.latitude to it.longitude }
+        return matches.distinctBy { it.second.latitude to it.second.longitude }
+    }
+
+    internal fun selectLocation(json: JSONObject, input: String): WeatherLocation {
+        val city = input.substringBefore(',').trim()
+        val choices = candidates(json, input).filter { normalize(it.first) == normalize(city) }
         return when (choices.size) {
             0 -> throw WeatherLocationException(WeatherFailure.NOT_FOUND)
-            1 -> choices.single()
+            1 -> choices.single().second
             else -> throw WeatherLocationException(WeatherFailure.AMBIGUOUS)
         }
+    }
+
+    /** Fuzzy or translated matches are presented for explicit selection, never silently picked. */
+    internal fun searchResults(json: JSONObject, input: String): List<WeatherLocation> =
+        candidates(json, input).map { it.second }.take(30)
+
+    internal fun selectedInput(place: WeatherLocation): String =
+        "${place.label.replace('|', ' ').take(180)} | ${place.latitude}, ${place.longitude}"
+
+    suspend fun search(input: String, lang: String): List<WeatherLocation> = withContext(Dispatchers.IO) {
+        coordinates(input)?.let { listOf(it) } ?: searchResults(getJson(geocodingUrl(input, lang)), input)
     }
 
     private fun finite(value: Double): Double = value.also { require(it.isFinite()) }

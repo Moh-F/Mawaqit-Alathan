@@ -43,6 +43,18 @@ class WeatherRepositoryTest {
         assertEquals(WeatherFailure.NOT_FOUND, (prefix as WeatherLocationException).failure)
     }
 
+    @Test fun latinCityUsesNonArabicResponseAndSearchAllowsExplicitSelection() {
+        val url = WeatherRepository.geocodingUrl("Saarbrücken", "ar")
+        assertTrue(url.contains("language=en"))
+        val translated = JSONObject("""{"results":[
+            {"name":"زاربروكن","country_code":"DE","admin1":"Saarland","latitude":49.24,"longitude":6.99}
+        ]}""")
+        val city = WeatherRepository.searchResults(translated, "Saarbrücken, DE").single()
+        assertEquals(city, WeatherRepository.coordinates(WeatherRepository.selectedInput(city)))
+        assertTrue(WeatherRepository.searchResults(translated, "Saarbrücken, FR").isEmpty())
+        assertEquals(2, WeatherRepository.searchResults(cities, "Berlin").count { it.label.startsWith("Berlin,") })
+    }
+
     @Test fun forecastParsesCurrentAndThreeDatedDailyRows() {
         val response = JSONObject("""{
             "current":{"temperature_2m":4.3,"apparent_temperature":1.1,"relative_humidity_2m":80,"wind_speed_10m":14.4,"weather_code":61,"is_day":0},

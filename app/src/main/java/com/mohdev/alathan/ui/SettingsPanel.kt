@@ -53,6 +53,7 @@ import com.mohdev.alathan.core.FColor
 import com.mohdev.alathan.core.FInt
 import com.mohdev.alathan.core.FEvents
 import com.mohdev.alathan.data.PersonalOccasions
+import com.mohdev.alathan.data.WeatherRepository
 import com.mohdev.alathan.data.PhotoCredit
 import com.mohdev.alathan.core.FText
 import com.mohdev.alathan.core.Field
@@ -84,6 +85,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     var status by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
+    var searchWeatherCity by remember { mutableStateOf(false) }
     var showFontLicenses by remember { mutableStateOf(false) }
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -95,6 +97,13 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             if (f.group != g) { g = f.group; add(Item.Header(f.group.get(lang))) }
             val isFirst = !firstDone && f !is FText && f !is FEvents
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
+            if (f.key == "mosqueUrl") {
+                add(Item.Info(prayerStatusText(lang, Settings.str("mosqueUrl").trim())))
+                add(Item.Action(Names.reload) { scope.launch { AppState.refreshTimes(ctx) } })
+            }
+            if (f.key == "weatherLocation") {
+                add(Item.Action(Tri("بحث واختيار المدينة", "Find and choose city", "Ort suchen und auswählen")) { searchWeatherCity = true })
+            }
             if (f.key == "numberFont") add(Item.Action(Tri("تراخيص الخطوط", "Font licenses", "Schriftlizenzen")) { showFontLicenses = true })
             if (f.key == "photoDim") {
                 add(Item.Info(photoStatusText(PhotoPanelState.status, lang)))
@@ -111,7 +120,6 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             if (f.key == "lanServer" && LanServer.url.isNotEmpty()) add(Item.Info("${Names.lanOpen.get(lang)}\n${LanServer.url}"))
         }
         add(Item.Header(Names.settings.get(lang)))
-        add(Item.Action(Names.reload) { scope.launch { AppState.refreshTimes(ctx); status = Names.done.get(lang) } })
         if (!BuildConfig.DEBUG) {
             add(Item.Action(Names.checkUpdate) {
                 scope.launch {
@@ -145,6 +153,12 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         }
     }
     photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
+    if (searchWeatherCity) {
+        WeatherSearchDialog(lang, Settings.str("weatherLocation"), onSelect = { city ->
+            Settings.set("weatherLocation", WeatherRepository.selectedInput(city))
+            searchWeatherCity = false
+        }, onDismiss = { searchWeatherCity = false })
+    }
     if (showFontLicenses) {
         val licenseText = remember {
             listOf("tajawal", "amiri").joinToString("\n\n") { name ->

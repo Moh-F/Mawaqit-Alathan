@@ -6,6 +6,10 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Modifier
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,12 +25,15 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tv = isTvDevice
-        WindowCompat.setDecorFitsSystemWindows(window, !tv)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         if (tv) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         }
-        setContent { AlathanRoot() }
+        setContent {
+            if (tv) AlathanRoot()
+            else Box(Modifier.fillMaxSize().safeDrawingPadding()) { AlathanRoot() }
+        }
     }
 
     override fun onResume() {

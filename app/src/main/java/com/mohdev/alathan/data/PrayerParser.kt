@@ -32,10 +32,7 @@ object PrayerParser {
         return addMinutes(prayerTime, n)
     }
     fun extractConfData(html: String): JSONObject? {
-        val idx = html.indexOf("confData")
-        if (idx < 0) return null
-        val start = html.indexOf('{', idx)
-        if (start < 0) return null
+        val start = Regex("""\bconfData\s*=\s*\{""").find(html)?.range?.last ?: return null
         var depth = 0
         var inStr = false
         var esc = false
@@ -56,7 +53,15 @@ object PrayerParser {
     }
     /** calendar[month-1][day] = [fajr, sunrise, dhuhr, asr, maghrib, isha]. */
     fun fromMawaqit(html: String, dateCal: Calendar, date: String, now: Long, mosqueUrl: String): DayTimes? {
-        val conf = extractConfData(html) ?: return null
+        val literal = extractConfData(html)
+        if (literal != null) fromConfig(literal, dateCal, date, now, mosqueUrl)?.let { return it }
+        val encoded = MawaqitPagePayload.payload(html) ?: return null
+        val conf = MawaqitPagePayload.decode(encoded) ?: return null
+        return fromConfig(conf, dateCal, date, now, mosqueUrl)
+    }
+
+    /** Read exclusively the calendar row for the requested date, not the page's transient times. */
+    internal fun fromConfig(conf: JSONObject, dateCal: Calendar, date: String, now: Long, mosqueUrl: String): DayTimes? {
         val calendar = conf.optJSONArray("calendar") ?: return null
         if (calendar.length() != 12) return null
         val month = calendar.optJSONObject(dateCal.get(Calendar.MONTH)) ?: return null

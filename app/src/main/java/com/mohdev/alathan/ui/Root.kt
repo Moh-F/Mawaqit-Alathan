@@ -99,10 +99,7 @@ fun Splash(onDone: () -> Unit) {
                 }
             },
             Step(Names.timesStep) {
-                withTimeoutOrNull(12_000) { PrayerRepository.loadPair(ctx) }?.let {
-                    AppState.day = it.first
-                    AppState.tomorrow = it.second
-                }
+                withTimeoutOrNull(12_000) { AppState.refreshTimes(ctx) }
             },
         )
         steps.forEachIndexed { i, s ->
@@ -145,14 +142,20 @@ fun AppContent() {
     LaunchedEffect(lan) {
         if (lan) LanServer.start(ctx) else if (LanServer.running) LanServer.stop()
     }
-    LaunchedEffect(Unit) {
+    val mosque = Settings.str("mosqueUrl").trim()
+    val settingsOpen = AppState.settingsOpen
+    LaunchedEffect(mosque, settingsOpen) {
+        if (settingsOpen) return@LaunchedEffect
+        // Refresh as soon as editing closes or a LAN edit settles, rather than waiting one minute.
+        delay(400)
         while (true) {
-            delay(60_000)
             val d = AppState.day
-            val mosqueChanged = !AppState.settingsOpen && d?.mosqueUrl != Settings.str("mosqueUrl").trim()
-            if (d == null || mosqueChanged || d.date != PrayerRepository.today() || AppState.tomorrow?.date?.let { it != PrayerRepository.tomorrow() } == true || d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
-                AppState.refreshTimes(ctx)
+            if (d == null || d.mosqueUrl != mosque || d.date != PrayerRepository.today() ||
+                AppState.tomorrow?.date?.let { it != PrayerRepository.tomorrow() } == true ||
+                d.stale || System.currentTimeMillis() - d.fetchedAt > 6 * 3_600_000L) {
+                if (PrayerRepository.validMosqueUrl(mosque)) AppState.refreshTimes(ctx, mosque)
             }
+            delay(60_000)
         }
     }
     BackHandler(AppState.settingsOpen) { AppState.settingsOpen = false }
