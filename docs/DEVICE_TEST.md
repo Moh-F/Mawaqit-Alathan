@@ -1,21 +1,27 @@
 # Android dashboard device acceptance
 
 Run the latest successful **PR #19 CI** workflow, then download the
-`Mawaqit-Alathan-test-<run number>` artifact and extract its APK.
+`Mawaqit-Alathan-test-<run number>-stable` artifact and extract its APK.
+An `-ephemeral` artifact uses a temporary CI debug key and is not suitable for
+repeated in-place updates. Existing runs before this change have no suffix.
 
 ## Isolation and installation
 
 - Test package: `com.mohdev.alathan.test`, version name `1.0.4-test`.
 - Production package: `com.mohdev.alathan` (unchanged).
 - The test instance has its own settings/cache. Enter the exact Mawaqit mosque-page URL
-  manually; do not copy private preferences or uninstall the production app.
+  manually, or explicitly select the Byty Mosque – Saarbrücken example in the settings.
+  The initial mosque setting remains empty. Replacing an existing mosque with the
+  example requires confirmation. Do not copy private preferences or uninstall production.
 - Production update checks, production analytics, remote crash reports and remote
   developer controls are disabled in this build. Local diagnostics and the optional
   LAN settings panel remain available. Weather/photos remain opt-in.
-- GitHub-hosted CI debug signing keys can differ between runs. For repeated in-place
-  test updates, use a consistent trusted local debug keystore. If Android rejects an
-  APK due to a signature or version mismatch, stop and investigate; do not uninstall
-  either app automatically.
+- GitHub-hosted debug signing keys can differ between runs. For stable CI signing,
+  configure the separate test key described below. An existing ephemeral install
+  normally requires a one-time removal of **only the test app**, with explicit user
+  approval and loss of that test app’s local data. Never remove production.
+- Check the signing mode and SHA-256 certificate fingerprint in `test-signing.txt`
+  across successive stable artifacts; the certificate, not the APK file hash, must match.
 
 ```powershell
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
@@ -50,3 +56,35 @@ $apk = "$env:USERPROFILE\Downloads\Mawaqit-Alathan-test\app-debug.apk"
 Target initial order: phone, UHD Google TV Stick, Homatics Box R 4K Plus.
 Fire TV/Fire OS and tablet still require real-device verification; passing CI
 alone is not evidence that these device checks have passed.
+
+## One-time persistent test signing (repository owner)
+
+Use a new private key solely for the **test** package. Never reuse the production
+keystore or its secrets, never commit it, and keep an encrypted offline backup.
+Run on the trusted Windows build PC (Java 17 and authenticated GitHub CLI required):
+
+```powershell
+$repo = "Moh-F/Mawaqit-Alathan"
+$ks = Join-Path $env:USERPROFILE ".android\mawaqit-alathan-test.p12"
+New-Item -ItemType Directory -Force (Split-Path $ks) | Out-Null
+if (Test-Path $ks) { throw "Test keystore already exists. Reuse it; do not replace it." }
+keytool -genkeypair -storetype PKCS12 -keystore $ks -alias alathan-test -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Mawaqit Alathan Test"
+if ($LASTEXITCODE -ne 0) { throw "Key generation failed." }
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($ks)) | gh secret set ALATHAN_TEST_KEYSTORE_B64 -R $repo
+if ($LASTEXITCODE -ne 0) { throw "Key secret upload failed." }
+gh secret set ALATHAN_TEST_KEYSTORE_PASSWORD -R $repo
+if ($LASTEXITCODE -ne 0) { throw "Password secret upload failed." }
+```
+
+Enter the password locally when prompted, and enter the same password for the
+GitHub secret. Never send the password or keystore through chat. If GitHub CLI is
+not available, use repository Settings → Secrets and variables → Actions to add
+the two secrets privately. Do not expose the base64 data in screenshots/logs.
+After configuration, rerun a CI run containing this workflow. Confirm the
+artifact ends in `-stable`, verify the certificate information, then install it.
+An ensuing newer stable run must show the same certificate SHA-256 and install
+without uninstalling the test app. Record both builds and retained settings.
+Fork PRs use ephemeral signing; same-repository CI can access the test secrets, so
+only trusted code should run with them. A partially configured key fails the
+signing step; no test-install artifact is published on failure. Release signing
+is unchanged.

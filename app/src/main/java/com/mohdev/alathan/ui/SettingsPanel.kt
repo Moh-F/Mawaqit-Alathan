@@ -85,6 +85,11 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     var status by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmExampleMosque by remember { mutableStateOf(false) }
+    fun useExampleMosque() {
+        Settings.set("mosqueUrl", Schema.EXAMPLE_MOSQUE_URL)
+        scope.launch { AppState.refreshTimes(ctx) }
+    }
     var searchWeatherCity by remember { mutableStateOf(false) }
     var showFontLicenses by remember { mutableStateOf(false) }
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
@@ -98,6 +103,11 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             val isFirst = !firstDone && f !is FText && f !is FEvents
             add(Item.FieldItem(f, isFirst)); if (isFirst) firstDone = true
             if (f.key == "mosqueUrl") {
+                add(Item.Action(Tri("استخدام مثال: مسجد بيتي – Saarbrücken", "Use example: Byty Mosque – Saarbrücken", "Beispiel verwenden: Byty-Moschee – Saarbrücken")) {
+                    val current = Settings.str("mosqueUrl").trim()
+                    if (current.isNotEmpty() && current != Schema.EXAMPLE_MOSQUE_URL) confirmExampleMosque = true
+                    else useExampleMosque()
+                })
                 add(Item.Info(prayerStatusText(lang, Settings.str("mosqueUrl").trim())))
                 add(Item.Action(Names.reload) { scope.launch { AppState.refreshTimes(ctx) } })
             }
@@ -172,6 +182,15 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
             confirmButton = { TextButton(onClick = { showFontLicenses = false }) { Text(Names.close.get(lang)) } },
         )
     }
+    if (confirmExampleMosque) {
+        AlertDialog(
+            onDismissRequest = { confirmExampleMosque = false },
+            title = { Text(Tri("تغيير المسجد؟", "Change mosque?", "Moschee wechseln?").get(lang)) },
+            text = { Text(Tri("سيُستبدل رابط مسجدك الحالي برابط مسجد بيتي في Saarbrücken. اختره فقط إذا أردت مواقيت هذا المسجد.", "Your current mosque link will be replaced by Byty Mosque in Saarbrücken. Choose it only if you want this mosque’s prayer times.", "Der aktuelle Moschee-Link wird durch die Byty-Moschee in Saarbrücken ersetzt. Wähle sie nur, wenn du deren Gebetszeiten möchtest.").get(lang)) },
+            confirmButton = { TextButton(onClick = { confirmExampleMosque = false; useExampleMosque() }) { Text(Tri("استخدام المثال", "Use example", "Beispiel verwenden").get(lang)) } },
+            dismissButton = { TextButton(onClick = { confirmExampleMosque = false }) { Text(Tri("إلغاء", "Cancel", "Abbrechen").get(lang)) } },
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -241,6 +260,7 @@ private fun FieldRow(f: Field, lang: String, modifier: Modifier) {
             OutlinedTextField(
                 value = Settings.str(f.key),
                 onValueChange = { Settings.set(f.key, it.take(f.maxLength)) },
+                placeholder = if (f.key == "mosqueUrl") ({ Text(Schema.EXAMPLE_MOSQUE_URL, maxLines = 1) }) else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

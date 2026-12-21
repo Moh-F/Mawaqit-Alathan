@@ -23,6 +23,9 @@ class FText(key: String, group: Tri, label: Tri, val def: String, val maxLength:
 class FEvents(key: String, group: Tri, label: Tri) : Field(key, group, label)
 
 object Schema {
+    // Opt-in example, not the default prayer source. Keep a fresh installation unconfigured.
+    const val EXAMPLE_MOSQUE_URL = "https://mawaqit.net/ar/byty-saarbrucken-66115-germany"
+
     private val gContent = Tri("المحتوى", "Content", "Inhalt")
     private val gOccasions = Tri("المناسبات والعدّادات", "Occasions & countdowns", "Anlässe & Countdowns")
     private val gPhoto = Tri("خلفيات الصور", "Photo backgrounds", "Bildhintergründe")
