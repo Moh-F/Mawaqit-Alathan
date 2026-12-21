@@ -71,6 +71,39 @@ class PhotoPolicyTest {
         assertFalse(PhotoPolicy.validWikiCredit(result.single().credit.copy(sourceUrl = "https://commons.wikimedia.org/wiki/Other")))
     }
 
+    @Test fun commonsVersionTwoAndCanonicalLinksAreAccepted() {
+        val p = page(license = "CC\u00a0BY-SA\u202f4.0", thumb = "//upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Test.jpg/1280px-Test.jpg",
+            licenseUrl = "http://creativecommons.org/licenses/by-sa/4.0/")
+            .put("ns", 6).put("title", "File:Test lake.jpg")
+        p.getJSONArray("imageinfo").getJSONObject(0).remove("descriptionurl")
+        val result = PhotoPolicy.inspectWikiCandidates(JSONObject().put("query", JSONObject().put("pages", JSONArray().put(p)))) { it }
+        assertEquals(1, result.pages)
+        assertTrue(result.rejected.isEmpty())
+        val candidate = result.candidates.single()
+        assertEquals("https://commons.wikimedia.org/wiki/File:Test_lake.jpg", candidate.credit.sourceUrl)
+        assertEquals("CC BY-SA 4.0", candidate.credit.license)
+        assertTrue(candidate.imageUrl.startsWith("https://upload.wikimedia.org/"))
+        assertTrue(PhotoPolicy.validWikiCredit(candidate.credit))
+    }
+
+    @Test fun missingThumbnailUsesOnlyBoundedTrustedOriginalAndCountsRejections() {
+        fun original(size: Long, url: String): JSONObject = page(thumb = "").apply {
+            getJSONArray("imageinfo").getJSONObject(0).put("size", size).put("url", url)
+        }
+        val url = "https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.jpg"
+        val pages = JSONArray().put(original(1_000_000L, url))
+            .put(original(PhotoPolicy.MAX_IMAGE_BYTES.toLong() + 1, url))
+            .put(original(1_000_000L, "https://example.com/image.jpg"))
+            .put(page(w = 1000, h = 2000))
+            .put(page(creator = ""))
+            .put(JSONObject().put("title", "File:Missing.jpg"))
+        val result = PhotoPolicy.inspectWikiCandidates(JSONObject().put("query", JSONObject().put("pages", pages))) { it }
+        assertEquals(6, result.pages)
+        assertEquals(url, result.candidates.single().imageUrl)
+        assertEquals(mapOf("image-url" to 2, "dimensions" to 1, "license-or-credit" to 1, "imageinfo" to 1), result.rejected)
+        assertTrue(result.summary().contains("pages=6 eligible=1"))
+    }
+
     @Test fun sampleSizeBoundsLargePhotosAndRejectsUnreasonableDimensions() {
         assertEquals(1, PhotoPolicy.sampleSize(1920, 1080))
         assertEquals(2, PhotoPolicy.sampleSize(4000, 2500))

@@ -115,6 +115,7 @@ internal object PhotoRepository {
                     val frame = PhotoFrame(decode(bytes), candidate, System.currentTimeMillis())
                     coroutineContext.ensureActive()
                     runCatching { save(ctx, key(source, links), frame, bytes) }
+                    AppLog.i("photo", "Image ready: ${if (source == "links") "personal" else "Commons/$source"} ${frame.bitmap.width}x${frame.bitmap.height}")
                     return@withContext frame
                 } catch (e: CancellationException) { throw e }
                 catch (e: PhotoRateLimit) { throw e }
@@ -134,34 +135,53 @@ internal object PhotoRepository {
             "islamic" -> "mosque"
             else -> error("unknown source")
         }
-        // Use curated media categories as well as text search. All candidates still pass
-        // the same raster, host, license, attribution, and size checks.
+        // Curated, source-reviewed Commons files (see docs/DEVICE_TEST.md).
+        // Query live metadata for every file: never hard-code license claims or bypass attribution.
+        val curated = if (source == "nature") listOf(
+            "File:Mesmerizing Highland Landscape.jpg",
+            "File:Landscape Lake.jpg",
+            "File:Lake landscape picture.jpg",
+        ) else listOf(
+            "File:Sunset in Eminonu.jpg",
+            "File:Ilyasi mosque Abbottabad.jpg",
+            "File:Masjid e Nabawi Courtyard Umbrellas.jpg",
+            "File:Courtyard of the Selimiye Mosque 3154.jpg",
+        )
+        val exact = "titles=" + URLEncoder.encode(curated.joinToString("|"), "UTF-8")
         val category = if (source == "nature") "Featured pictures of landscapes" else "Featured pictures of mosques"
         val encCategory = URLEncoder.encode("Category:$category", "UTF-8")
-        val searches = listOf(
-            "generator=categorymembers&gcmtitle=$encCategory&gcmnamespace=6&gcmtype=file&gcmlimit=25",
-            "generator=search&gsrnamespace=6&gsrlimit=25&gsroffset=${(0..20).random()}&gsrsearch=${URLEncoder.encode("filetype:bitmap $search", "UTF-8")}",
-            "generator=search&gsrnamespace=6&gsrlimit=25&gsrsearch=${URLEncoder.encode(search, "UTF-8")}",
+        val discovery = listOf(
+            "category" to "generator=categorymembers&gcmtitle=$encCategory&gcmnamespace=6&gcmtype=file&gcmlimit=12",
+            "search" to "generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${URLEncoder.encode("filetype:bitmap $search", "UTF-8")}",
         )
+        // A new installation (or local artwork) tries the verified seed set first.
+        // On later rotations allow discovery, and always fall back to the seed set.
+        val first = previous == null || previous.startsWith("asset://")
+        val queries = if (first) listOf("curated" to exact) + discovery else discovery + ("curated" to exact)
         var reason = "no-eligible-licensed-photos"
-        for (query in searches) {
+        var repeatCandidate: List<PhotoCandidate> = emptyList()
+        for ((kind, query) in queries) {
             try {
-                val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&$query" +
-                    "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280" +
+                val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&$query" +
+                    "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280&iiextmetadatalanguage=en" +
                     "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution%7CCredit%7CObjectName"
                 val json = JSONObject(String(read(url, PhotoPolicy.MAX_JSON_BYTES, setOf("commons.wikimedia.org"), false), Charsets.UTF_8))
                 if (json.has("error")) throw PhotoFetchError("commons-api-error")
-                val choices = PhotoPolicy.wikiCandidates(json) { html -> Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
-                val fresh = choices.filterNot { it.imageUrl == previous }.ifEmpty { choices }
+                val result = PhotoPolicy.inspectWikiCandidates(json) { html -> Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
+                AppLog.i("photo", "Commons $source/$kind: ${result.summary()}")
+                val fresh = result.candidates.filterNot { it.imageUrl == previous }
                 if (fresh.isNotEmpty()) return fresh.shuffled()
-                AppLog.w("photo", "Commons search yielded no eligible licensed landscape images")
+                if (result.candidates.isNotEmpty()) repeatCandidate = result.candidates
+                if (result.pages == 0) reason = "commons-empty-result"
+                else if (result.candidates.isEmpty()) reason = "commons-rejected-" + (result.rejected.maxByOrNull { it.value }?.key ?: "unknown")
             } catch (e: CancellationException) { throw e }
             catch (e: PhotoRateLimit) { throw e }
             catch (e: Exception) {
                 reason = photoFailureCode(e)
-                AppLog.w("photo", "Commons query failed: $reason")
+                AppLog.w("photo", "Commons $source/$kind query failed: $reason")
             }
         }
+        if (repeatCandidate.isNotEmpty()) return repeatCandidate
         throw PhotoFetchError(reason)
     }
 

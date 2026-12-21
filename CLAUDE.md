@@ -87,3 +87,7 @@
 
 ### 2026-12-21 — Build 82 device screenshot
 - Updated test package from 80 to 82 with persistent owner test signature; visual acceptance failed (detached seconds, duplicate name, weaker weather and background retrieval). Reworked TV clock as one LTR annotated text, centered calendar hierarchy, complete bounded weather card, compact occasion row and darker readable prayer cards; kept prayer source and requested settings persisted. Added two original AI-generated local fallback backgrounds (fictional mosque / landscape), separate credits and provider failure codes. Verified Commons category plus search fallback without loosening license checks. Device tests including live photo retrieval pending; PR remains draft.
+
+
+### 2026-12-21 — Commons device log follow-up
+- Generic legacy photo log shows no eligible images, not proof of network failure or the precise rejection criterion. Exact reviewed Commons seed titles are tried on initial fetch; discovery remains available and metadata/licenses are verified live. Added response-shape handling, narrow known-host URL normalization, bounded original fallback and rejection-count diagnostics without logging URLs. Original local fallback remains available. No prayer-source/signature changes, draft PR #19; verify TV download and visual acceptance before merge.

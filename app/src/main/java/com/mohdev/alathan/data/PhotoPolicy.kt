@@ -91,31 +91,82 @@ internal object PhotoPolicy {
         }
     }
 
-    /** Only raster, landscape Commons thumbnails with a recognized license and attribution. */
-    fun wikiCandidates(json: JSONObject, plain: (String) -> String): List<PhotoCandidate> {
-        val pages = json.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
-        return pages.keys().asSequence().mapNotNull { key ->
-            val page = pages.optJSONObject(key) ?: return@mapNotNull null
-            val ii = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
+    internal data class WikiSelection(val candidates: List<PhotoCandidate>, val pages: Int, val rejected: Map<String, Int>) {
+        fun summary(): String = "pages=$pages eligible=${candidates.size}" +
+            rejected.entries.joinToString("", prefix = if (rejected.isEmpty()) "" else " rejected:") { " ${it.key}=${it.value}" }
+    }
+
+    /** Normalize only recognized Wikimedia or Creative Commons HTTPS hosts.
+     * API metadata sometimes uses protocol-relative or legacy HTTP links.
+     */
+    private fun canonicalHttps(raw: String, hosts: Set<String>): String? {
+        val normalized = when {
+            raw.startsWith("//") -> "https:$raw"
+            raw.startsWith("http://") -> "https://" + raw.removePrefix("http://")
+            else -> raw
+        }
+        val uri = httpsUri(normalized) ?: return null
+        return normalized.takeIf { uri.host.lowercase(Locale.ROOT) in hosts }
+    }
+
+    private fun commonsSource(page: JSONObject, ii: JSONObject): String? {
+        val source = canonicalHttps(ii.optString("descriptionurl"), setOf("commons.wikimedia.org"))
+        if (source != null && httpsUri(source)?.path?.startsWith("/wiki/File:") == true) return source
+        // Some imageinfo responses omit descriptionurl or provide a short ID link.
+        // Derive the canonical file page from the Commons namespace/title, never from an arbitrary host.
+        val title = page.optString("title")
+        if (page.optInt("ns", -1) != 6 || !title.startsWith("File:") || title.length <= 5) return null
+        return runCatching { URI("https", "commons.wikimedia.org", "/wiki/" + title.replace(' ', '_'), null).toASCIIString() }
+            .getOrNull()?.let { canonicalHttps(it, setOf("commons.wikimedia.org")) }
+    }
+
+    /** Accept both documented API response shapes, retaining rejection counts for troubleshooting. */
+    fun inspectWikiCandidates(json: JSONObject, plain: (String) -> String): WikiSelection {
+        val query = json.optJSONObject("query")
+        val objectPages = query?.optJSONObject("pages")
+        val arrayPages = query?.optJSONArray("pages")
+        val pages = when {
+            objectPages != null -> objectPages.keys().asSequence().mapNotNull { objectPages.optJSONObject(it) }.toList()
+            arrayPages != null -> (0 until arrayPages.length()).mapNotNull { arrayPages.optJSONObject(it) }
+            else -> emptyList()
+        }
+        val rejected = linkedMapOf<String, Int>()
+        fun reject(reason: String): PhotoCandidate? {
+            rejected[reason] = (rejected[reason] ?: 0) + 1
+            return null
+        }
+        val accepted = pages.mapNotNull { page ->
+            val ii = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull reject("imageinfo")
             val w = ii.optInt("width", 0)
             val h = ii.optInt("height", 0)
-            if (w < 1600 || h <= 0 || w.toLong() * 5 < h.toLong() * 6) return@mapNotNull null
-            if (ii.optString("mime") !in setOf("image/jpeg", "image/png", "image/webp")) return@mapNotNull null
-            val url = ii.optString("thumburl")
-            if (!httpsUri(url)?.host.equals("upload.wikimedia.org", true)) return@mapNotNull null
-            val meta = ii.optJSONObject("extmetadata") ?: return@mapNotNull null
+            if (w < 1600 || h <= 0 || w.toLong() * 5 < h.toLong() * 6) return@mapNotNull reject("dimensions")
+            if (ii.optString("mime") !in setOf("image/jpeg", "image/png", "image/webp")) return@mapNotNull reject("mime")
+            val hosts = setOf("upload.wikimedia.org")
+            val thumb = canonicalHttps(ii.optString("thumburl"), hosts)
+            // A missing thumbnail is not fatal for a raster original that fits both download
+            // and decode budgets. Do not select an unbounded or untrusted original.
+            val url = thumb ?: ii.optLong("size", 0).takeIf { it in 1L..MAX_IMAGE_BYTES.toLong() && sampleSize(w, h) != null }
+                ?.let { canonicalHttps(ii.optString("url"), hosts) }
+                ?: return@mapNotNull reject("image-url")
+            val meta = ii.optJSONObject("extmetadata") ?: return@mapNotNull reject("metadata")
             fun value(name: String) = meta.optJSONObject(name)?.optString("value").orEmpty()
             fun clean(name: String) = plain(value(name)).trim()
             val title = clean("ObjectName").ifBlank { page.optString("title").removePrefix("File:") }
-            val credit = PhotoCredit(title, clean("Artist"), clean("LicenseShortName"),
-                ii.optString("descriptionurl").replaceFirst("http://commons.wikimedia.org/", "https://commons.wikimedia.org/"),
-                value("LicenseUrl").trim().replaceFirst("http://creativecommons.org/", "https://creativecommons.org/").replaceFirst("http://www.creativecommons.org/", "https://www.creativecommons.org/"),
-                clean("Attribution"), clean("Credit"))
+            val source = commonsSource(page, ii) ?: return@mapNotNull reject("source-url")
+            val licenseUrl = canonicalHttps(value("LicenseUrl").trim(), setOf("creativecommons.org", "www.creativecommons.org"))
+                ?: return@mapNotNull reject("license-url")
+            val licenseName = clean("LicenseShortName").replace(Regex("[\\s\\u00A0\\u202F]+"), " ")
+            val credit = PhotoCredit(title, clean("Artist"), licenseName, source, licenseUrl, clean("Attribution"), clean("Credit"))
             // Large or missing attribution is not silently discarded.
-            if (listOf(credit.title, credit.artist, credit.attribution, credit.extraCredit).any { it.length > 1000 }) return@mapNotNull null
-            PhotoCandidate(url, credit).takeIf { validWikiCredit(credit) }
-        }.distinctBy { it.imageUrl }.toList()
+            if (listOf(credit.title, credit.artist, credit.attribution, credit.extraCredit).any { it.length > 1000 }) return@mapNotNull reject("credit-length")
+            if (!validWikiCredit(credit)) return@mapNotNull reject("license-or-credit")
+            PhotoCandidate(url, credit)
+        }.distinctBy { it.imageUrl }
+        return WikiSelection(accepted, pages.size, rejected)
     }
+
+    fun wikiCandidates(json: JSONObject, plain: (String) -> String): List<PhotoCandidate> =
+        inspectWikiCandidates(json, plain).candidates
 
     /** Bound decompressed memory; null means corrupt or unreasonable source dimensions. */
     fun sampleSize(width: Int, height: Int): Int? {
