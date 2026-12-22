@@ -21,3 +21,8 @@ Base: CI build 87, commit `991dfe96cd178576335caf26beba2dd938a58dc8` on draft PR
 ## Before acceptance
 
 Rebuild test APK with the existing isolated test signing process. Compare identical mosque and settings on the same display profiles, including RTL, long German text, font scale 1.5/2, rotation, missing data and legacy/modern TV. Verify custom layout persistence across restart/update. Focus indicator, first-launch wizard, ribbon/heading overlap, full per-profile settings resolver, and full screenshot automation remain follow-up tasks. No production merge until CI/signing and physical checks pass.
+
+## CI signing verification (22 Dec 2026)
+
+- Build 89 compiled successfully, passed unit tests and lint. Persistent test signing failed on the invalid Base64 secret in the initial run and its retry.
+- The owner verified that the local `alathan-test` certificate matches the installed-test-lineage APK from build 87, and updated only `ALATHAN_TEST_KEYSTORE_B64` through GitHub CLI. A fresh workflow run is needed to verify the updated secret; no signing checks are disabled and no production key is involved.
