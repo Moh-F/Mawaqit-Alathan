@@ -107,3 +107,5 @@
 - Test 88 CI first attempt: Kotlin compilation failed because `maxWidth` was referenced inside a nested Compose `Column` scope. Capture the width in the outer `BoxWithConstraints` scope; rerun CI. Visual acceptance and signing remain pending.
 
 - Test 89: compilation, tests and lint passed; signing failed on first run and retry. Owner matched the existing test certificate with build 87 and updated the test Base64 secret; queue a new workflow to verify. No visual acceptance yet.
+
+- Test 90: code/tests/lint succeeded, but the fresh workflow still rejected Base64. Owner re-uploaded the same verified key using raw ASCII stdin without PowerShell pipeline encoding. Verify again with fresh CI; local signing is a parallel test path.

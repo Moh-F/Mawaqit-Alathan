@@ -26,3 +26,5 @@ Rebuild test APK with the existing isolated test signing process. Compare identi
 
 - Build 89 compiled successfully, passed unit tests and lint. Persistent test signing failed on the invalid Base64 secret in the initial run and its retry.
 - The owner verified that the local `alathan-test` certificate matches the installed-test-lineage APK from build 87, and updated only `ALATHAN_TEST_KEYSTORE_B64` through GitHub CLI. A fresh workflow run is needed to verify the updated secret; no signing checks are disabled and no production key is involved.
+
+- Fresh build 90 still rejected the Base64 format, although compilation, tests and lint passed. The owner then re-uploaded the existing key using raw ASCII stdin, avoiding PowerShell pipeline encoding. Queue fresh CI; prepare local re-signing of build 90 using the same verified certificate in parallel.
