@@ -103,3 +103,5 @@
 
 ### 2026-12-22 — Adaptive UI foundation stage 1 (isolated candidate)
 - Emulator lab baseline: Android 17 phone, multiple portrait/landscape logical widths, Android TV API 25. Added pure window classification, explicit TV distinction, automatic prayer layout default and balanced adaptive rows, preserving stored explicit layout choices; focused unit-test coverage. No source, signing, production version or prayer scheduling changes. This is an isolated candidate based on build 87; CI and visual/device acceptance pending. Focus visibility, first launch and version ribbon geometry remain follow-up tasks. See `docs/ADAPTIVE_UI_BASELINE.md`.
+
+- Test 88 CI first attempt: Kotlin compilation failed because `maxWidth` was referenced inside a nested Compose `Column` scope. Capture the width in the outer `BoxWithConstraints` scope; rerun CI. Visual acceptance and signing remain pending.

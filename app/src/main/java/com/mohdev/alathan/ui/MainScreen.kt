@@ -683,9 +683,10 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
     val visible = list.withIndex().filter { it.value.id != "sunrise" || BoardLayoutPolicy.sunriseTileVisible(Settings.str("sunrisePosition"), tomorrow) }
     if (visible.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = BoardLayoutPolicy.gap(Settings.int("cardGap"), maxWidth.value)
+        val availableWidth = maxWidth.value
+        val gap = BoardLayoutPolicy.gap(Settings.int("cardGap"), availableWidth)
         val layout = Settings.str("layout")
-        val columns = BoardLayoutPolicy.columns(maxWidth.value, visible.size, layout, compact, gap, LocalDensity.current.fontScale, profile.autoMaxColumns)
+        val columns = BoardLayoutPolicy.columns(availableWidth, visible.size, layout, compact, gap, LocalDensity.current.fontScale, profile.autoMaxColumns)
         val automatic = layout == "auto"
         val rows = if (automatic) {
             var offset = 0
@@ -697,7 +698,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
             rows.forEach { row ->
                 val rowColumns = if (automatic) row.size else columns
-                val tileWidth = BoardLayoutPolicy.tileWidth(maxWidth.value, rowColumns, gap)
+                val tileWidth = BoardLayoutPolicy.tileWidth(availableWidth, rowColumns, gap)
                 val padding = BoardLayoutPolicy.tilePadding(tileWidth, Settings.int("cardPad")).dp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
                     row.forEach { (index, prayer) ->
