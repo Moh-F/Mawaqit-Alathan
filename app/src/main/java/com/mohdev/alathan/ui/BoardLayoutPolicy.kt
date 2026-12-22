@@ -25,12 +25,24 @@ internal object BoardLayoutPolicy {
     fun gap(requested: Int, width: Float): Float =
         requested.coerceIn(0, 80).toFloat().coerceAtMost((width / 12f).coerceAtLeast(0f))
 
-    fun columns(width: Float, count: Int, mode: String, compact: Boolean, gap: Float, fontScale: Float): Int {
+    fun columns(width: Float, count: Int, mode: String, compact: Boolean, gap: Float, fontScale: Float, autoMaxColumns: Int = 3): Int {
         if (count < 1 || mode == "column") return 1
-        val minimum = (if (compact) 92f else 122f) * fontScale.coerceAtLeast(1f)
+        val minimum = (if (compact && (mode != "auto" || autoMaxColumns <= 3)) 92f else 122f) * fontScale.coerceAtLeast(1f)
         val fitting = floor((width + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
-        val preferred = if (compact || mode == "grid") minOf(3, count) else count
+        val preferred = when {
+            mode == "auto" -> minOf(autoMaxColumns.coerceAtLeast(1), count)
+            compact || mode == "grid" -> minOf(3, count)
+            else -> count
+        }
         return minOf(preferred, fitting)
+    }
+
+    /** Balance automatic rows (e.g. five tiles in 3+2 instead of 4+1). */
+    fun balancedRowSizes(count: Int, maxColumns: Int): List<Int> {
+        if (count <= 0) return emptyList()
+        val columns = maxColumns.coerceIn(1, count)
+        val rows = (count + columns - 1) / columns
+        return List(rows) { index -> count / rows + if (index < count % rows) 1 else 0 }
     }
 
     fun tileWidth(width: Float, columns: Int, gap: Float): Float =

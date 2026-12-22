@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Moh-F. All rights reserved. Proprietary source-available license, see LICENSE.
 package com.mohdev.alathan.ui
 
+import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +57,11 @@ private val LocalMosqueHijriLine = staticCompositionLocalOf { "" }
 
 @Composable
 fun MainScreen() {
+    val context = LocalContext.current
+    val isTelevision = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
+    }
     val lang = Settings.lang()
     val arabic = Settings.str("digits") == "arabic"
     val h24 = Settings.bool("hour24")
@@ -100,7 +107,8 @@ fun MainScreen() {
     CompositionLocalProvider(LocalBoardPhoto provides (photo != null), LocalMosqueHijriLine provides mosqueHijriLine(now, lang, arabic, adjustment, day)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(brush)) {
             if (photo != null) BoardPhoto(photo, Modifier.fillMaxSize()) else StarField(Modifier.fillMaxSize().offset(x = shift.dp, y = shift.dp))
-            val compact = maxWidth <= maxHeight
+            val profile = BoardDisplayProfile.classify(maxWidth.value, maxHeight.value, isTelevision)
+            val compact = profile.useScrollableBoard
             val photoSpace = if (photo != null) 28f else 0f
             val margin = BoardLayoutPolicy.margin(maxWidth.value, maxHeight.value - photoSpace, Settings.int("screenPad"), compact)
             val zoom = BoardLayoutPolicy.zoom(maxWidth.value - 2 * margin, maxHeight.value - photoSpace - 2 * margin, compact, Settings.int("boardScale"))
@@ -126,7 +134,7 @@ fun MainScreen() {
                     if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
                     weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
                 } else if (compact) {
-                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
+                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus, profile)
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
@@ -532,7 +540,7 @@ private fun TvValueCard(label: String, value: String, labelSize: Int, valueSize:
 }
 
 @Composable
-private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, prayerStatus: PrayerTimesStatus) {
+private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mosque: String?, jumua: String?, today: List<Prayer>, list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, target: Long?, next: Prayer?, hint: Boolean, weather: WeatherUi?, occasions: List<CountdownRow>, adjustment: Int, reminder: EveningMessage?, prayerStatus: PrayerTimesStatus, profile: BoardDisplayProfile) {
     val position = Settings.str("sunrisePosition")
     val sunrise = today.firstOrNull { it.id == "sunrise" }?.time.takeIf { Settings.bool("showSunrise") }
     val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), true)
@@ -559,7 +567,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
         }
-        PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true)
+        PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile)
         if (!topOccasions && occasions.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             OccasionStrip(occasions, now, lang, true)
@@ -670,18 +678,27 @@ private fun NextPanel(prayer: Prayer, target: Long, now: Long, tomorrow: Boolean
 }
 
 @Composable
-private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean) {
+private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, profile: BoardDisplayProfile) {
     // Keep indexes from the original verified rows; placement never changes prayer or next-prayer calculations.
     val visible = list.withIndex().filter { it.value.id != "sunrise" || BoardLayoutPolicy.sunriseTileVisible(Settings.str("sunrisePosition"), tomorrow) }
     if (visible.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = BoardLayoutPolicy.gap(Settings.int("cardGap"), maxWidth.value)
-        val columns = BoardLayoutPolicy.columns(maxWidth.value, visible.size, Settings.str("layout"), compact, gap, LocalDensity.current.fontScale)
-        val tileWidth = BoardLayoutPolicy.tileWidth(maxWidth.value, columns, gap)
-        val padding = BoardLayoutPolicy.tilePadding(tileWidth, Settings.int("cardPad")).dp
+        val layout = Settings.str("layout")
+        val columns = BoardLayoutPolicy.columns(maxWidth.value, visible.size, layout, compact, gap, LocalDensity.current.fontScale, profile.autoMaxColumns)
+        val automatic = layout == "auto"
+        val rows = if (automatic) {
+            var offset = 0
+            BoardLayoutPolicy.balancedRowSizes(visible.size, columns).map { size ->
+                visible.subList(offset, offset + size).also { offset += size }
+            }
+        } else visible.chunked(columns)
         val reserveIqama = Settings.bool("showIqama") && visible.any { it.value.iqama != null }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-            visible.chunked(columns).forEach { row ->
+            rows.forEach { row ->
+                val rowColumns = if (automatic) row.size else columns
+                val tileWidth = BoardLayoutPolicy.tileWidth(maxWidth.value, rowColumns, gap)
+                val padding = BoardLayoutPolicy.tilePadding(tileWidth, Settings.int("cardPad")).dp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
                     row.forEach { (index, prayer) ->
                         val state = when {
@@ -693,7 +710,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
                         }
                         PrayerTile(prayer, state, lang, arabic, h24, padding, reserveIqama)
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(rowColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

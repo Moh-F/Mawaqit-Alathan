@@ -1,0 +1,23 @@
+# Adaptive UI foundation — stage 1
+
+Base: CI build 87, commit `991dfe96cd178576335caf26beba2dd938a58dc8` on draft PR #19. No production release, signing changes, prayer data changes or permission changes.
+
+## User-observed baseline (21–22 Dec 2026)
+
+- Android 17/API 37 phone AVD: boot and install OK after WHPX and graphics adjustments; small 320×640 and standard 360×800 dp screens scroll, with date/settings overlap observed at narrow width. At approximately 411×914 dp three columns. At 600×960 and 800×1280 dp portrait, three columns and underused space.
+- 1280×800 dp landscape tablet: existing wide board distributes five prayer tiles horizontally.
+- Android TV API 25, 1920×1080 at 320 dpi: install, launch, mosque setup and remote access to settings succeeded; focus indicator unclear. This is a legacy compatibility check, not modern Google TV qualification.
+- Device clock/timezone updated after switching GMT to Europe/Berlin; alarm rescheduling not verified.
+- Weather off by default, header/occasion cycling and sunrise placement are existing policies, not evidence of missing prayer data.
+
+## Stage 1 behavior
+
+- Classify current window width at 600/840/1200/1600 dp; independently identify landscape, short height (<480 dp), and TV system features.
+- Keep existing bounded wide board for TV and tall landscape; use existing scrollable board on portrait and short handheld landscape.
+- Add Automatic prayer layout as schema default. Preserve valid persisted row/grid/list choices. Unstored historical defaults cannot be distinguished from an unrecorded user choice of that same value.
+- In automatic scrollable layouts use measured available width, font scale and gaps; balance incomplete rows, fill the row without empty trailing cells, and retain every verified prayer tile/index. Existing explicit layout modes retain their geometry.
+- Keep language=system default, weather opt-in, mosque URL unset by default, and all prayer repository/parser/time-selection code unchanged.
+
+## Before acceptance
+
+Rebuild test APK with the existing isolated test signing process. Compare identical mosque and settings on the same display profiles, including RTL, long German text, font scale 1.5/2, rotation, missing data and legacy/modern TV. Verify custom layout persistence across restart/update. Focus indicator, first-launch wizard, ribbon/heading overlap, full per-profile settings resolver, and full screenshot automation remain follow-up tasks. No production merge until CI/signing and physical checks pass.

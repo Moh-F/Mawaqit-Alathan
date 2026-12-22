@@ -1,7 +1,7 @@
 # CLAUDE.md — Mawaqit Alathan (مواقيت الأذان)
 
 > ذاكرة المشروع لـ Claude. اقرأها كاملة قبل أي عمل، وحدّثها في نهاية كل مهمة (انظر «قاعدة التحديث» بالأسفل).
-> آخر تحديث: 2026-12-21 · الإصدار المنشور `v1.0.3` · آخر نشاط 2026-11-30
+> آخر تحديث: 2026-12-22 · نسخة الاختبار المرجعية `1.0.4-test (87)` · آخر نشاط 2026-12-22
 > 🗺️ **المرجع الشامل لكل التطبيقات:** `Moh-F/App-Template/docs/PROJECTS_OVERVIEW.md` (المصدر الوحيد). عند أي تغيير في هذا التطبيق (إصدار، ميزة، قرار، مشكلة مفتوحة) حدّث سطره هناك أيضاً بـ PR صغير على App-Template.
 
 ## قواعد العمل الثابتة (متفق عليها مع Moh)
@@ -99,3 +99,7 @@
 
 ### 2026-12-21 — Build 85 photo success and visual polish
 - User screenshot confirms direct Commons photo and license visible on Google TV; overall appearance improved. Arabic app name, centered device/online stack and full-width saved warning, three-mode Gregorian date (default alternating every 10 seconds), automatic occasion placement below prayer tiles, full weather weekday labels and observed refresh time, city-timezone-aware forecast, translucent bottom-left photo credits. Explicit header occasion choice remains available. No prayer/iqama source changes; Tizen screenshot shows different iqama values despite equal adhan minutes, so compare with actual mosque page separately. Verify TV/phone, remote navigation and rotation; PR #19 remains draft.
+
+
+### 2026-12-22 — Adaptive UI foundation stage 1 (isolated candidate)
+- Emulator lab baseline: Android 17 phone, multiple portrait/landscape logical widths, Android TV API 25. Added pure window classification, explicit TV distinction, automatic prayer layout default and balanced adaptive rows, preserving stored explicit layout choices; focused unit-test coverage. No source, signing, production version or prayer scheduling changes. This is an isolated candidate based on build 87; CI and visual/device acceptance pending. Focus visibility, first launch and version ribbon geometry remain follow-up tasks. See `docs/ADAPTIVE_UI_BASELINE.md`.
