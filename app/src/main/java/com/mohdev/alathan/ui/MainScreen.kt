@@ -20,6 +20,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import com.mohdev.alathan.BuildConfig
 import kotlin.math.roundToInt
@@ -75,7 +78,7 @@ fun MainScreen() {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
-    val weather = rememberWeather(lang)
+    val weather = rememberWeather(lang)?.takeUnless { it.empty }
     val photo = rememberBoardPhoto()
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     val mosqueUrl = Settings.str("mosqueUrl").trim()
@@ -119,28 +122,38 @@ fun MainScreen() {
                     .padding(margin.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              CompositionLocalProvider(
-                LocalDensity provides boardDensity,
-                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = boardFont(Settings.str("boardFont")), lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
-              ) {
-                if (day == null) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        if (AppState.networkAvailable == false || AppState.lastAttemptMosque == mosqueUrl && AppState.prayerFailure != null) {
-                            TimesStatusBadge(prayerStatusText(lang, mosqueUrl), warning = true)
+                if (compact) CompactControls(lang, prayerStatus, hasDay = day != null, showSettings = !AppState.settingsOpen)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                  CompositionLocalProvider(
+                    LocalDensity provides boardDensity,
+                    LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = boardFont(Settings.str("boardFont")), lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
+                  ) {
+                   Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (day == null) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (AppState.networkAvailable == false || AppState.lastAttemptMosque == mosqueUrl && AppState.prayerFailure != null) {
+                                    TimesStatusBadge(prayerStatusText(lang, mosqueUrl), warning = true)
+                                } else {
+                                    Text(prayerStatusText(lang, mosqueUrl), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                                }
+                            }
+                            if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
+                            weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
+                        } else if (compact) {
+                            CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus, profile)
                         } else {
-                            Text(prayerStatusText(lang, mosqueUrl), color = boardTextColor("mutedColor"), fontSize = 24.sp, textAlign = TextAlign.Center)
+                            Box(Modifier.fillMaxSize()) {
+                                WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
+                            }
                         }
-                    }
-                    if (occasions.isNotEmpty()) OccasionStrip(occasions, now, lang, false, Modifier.widthIn(max = 580.dp).padding(bottom = 8.dp))
-                    weather?.let { WeatherCard(it, lang, arabic, now, Modifier.widthIn(max = 340.dp).fillMaxWidth()) }
-                } else if (compact) {
-                    CompactBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus, profile)
-                } else {
-                    Box(Modifier.fillMaxSize()) {
-                        WideBoard(now, lang, arabic, h24, day.mosque, day.jumua, allToday, list, next?.index ?: -1, next?.tomorrow == true, next?.targetMs, nextPrayer, hint, weather, occasions, adjustment, reminder, prayerStatus)
+                   }
+                  }
+                }
+                if (compact && Settings.bool("showRibbon") && !AppState.settingsOpen) {
+                    Box(Modifier.fillMaxWidth().height(60.dp)) {
+                        VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
                     }
                 }
-              }
             }
             photo?.takeIf { !AppState.settingsOpen }?.let { frame ->
                 val creditMaxWidth = (maxWidth - 24.dp).coerceAtLeast(100.dp)
@@ -152,14 +165,50 @@ fun MainScreen() {
                     }
                 }
             }
-            if (!AppState.settingsOpen) {
-                IconButton(onClick = { AppState.settingsOpen = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-                    Text("⚙", color = Gold, fontSize = 24.sp)
-                }
+            if (!compact && !AppState.settingsOpen) {
+                BoardSettingsButton(lang, Modifier.align(Alignment.TopEnd).padding(10.dp))
             }
         }
     }
     photoDetails?.let { credit -> PhotoCreditDialog(credit, lang) { photoDetails = null } }
+}
+
+@Composable
+private fun BoardSettingsButton(lang: String, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val label = Tri("الإعدادات", "Settings", "Einstellungen").get(lang)
+    IconButton(
+        onClick = { AppState.settingsOpen = true },
+        modifier = modifier.size(48.dp)
+            .onFocusChanged { focused = it.hasFocus }
+            .background(if (focused) Color(0xFF324B55) else Color.Transparent, shape)
+            .border(if (focused) 3.dp else 0.dp, if (focused) Gold else Color.Transparent, shape)
+            .semantics { contentDescription = label },
+    ) {
+        Text("⚙", color = Gold, fontSize = 24.sp)
+    }
+}
+
+@Composable
+private fun CompactControls(lang: String, status: PrayerTimesStatus, hasDay: Boolean, showSettings: Boolean) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hasDay && Settings.bool("showDeviceName")) {
+            Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+        if (hasDay && status == PrayerTimesStatus.SAVED) {
+            TimesStatusBadge(savedTimesText(lang), warning = true)
+        } else if (hasDay && status == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus")) {
+            TimesStatusBadge(Names.timesOnline.get(lang), warning = false)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(48.dp))
+            Text(Names.appName.get(lang), color = Gold, fontSize = 22.sp,
+                fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f))
+            if (showSettings) BoardSettingsButton(lang) else Spacer(Modifier.width(48.dp))
+        }
+    }
 }
 
 private const val MOON_SYNODIC_DAYS = 29.530588853
@@ -277,18 +326,9 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BoardHeader(mosque: String?, status: PrayerTimesStatus, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
+private fun BoardHeader(mosque: String?, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (Settings.bool("showDeviceName")) {
-            Text(android.os.Build.MODEL, color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
-        }
-        if (status == PrayerTimesStatus.SAVED) {
-            TimesStatusBadge(savedTimesText(lang), warning = true)
-        } else if (status == PrayerTimesStatus.LOADED && Settings.bool("showTimesStatus")) {
-            TimesStatusBadge(Names.timesOnline.get(lang), warning = false)
-        }
-        Text(Names.appName.get(lang), color = Gold,
-            fontSize = (if (compact) 22 else 28).sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
+        // CompactControls owns the device/status/title and settings action outside the scrolling content.
         if (isDistinctMosqueName(mosque)) {
             Text(mosque.orEmpty(), color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
@@ -545,8 +585,13 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
     val sunrise = today.firstOrNull { it.id == "sunrise" }?.time.takeIf { Settings.bool("showSunrise") }
     val topOccasions = BoardLayoutPolicy.occasionsAtTop(Settings.str("occasionPosition"), true)
     val weatherWithClock = weather != null && Settings.str("weatherPosition") == "clock"
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoardHeader(mosque, prayerStatus, now, lang, arabic, true)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      val viewportHeight = maxHeight
+      val spaciousPortrait = !profile.isLandscape && profile.widthClass != BoardWidthClass.COMPACT && Settings.str("layout") == "auto"
+      Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
+        BoardHeader(mosque, now, lang, arabic, true)
         if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
         if (reminder != null) {
             Spacer(Modifier.height(8.dp))
@@ -577,6 +622,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
         }
         if (hint) Text(Names.hint.get(lang), color = boardTextColor("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+      }
     }
 }
 
@@ -709,7 +755,9 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
                             index == nextIndex -> TileState.NEXT
                             else -> TileState.FUTURE
                         }
-                        PrayerTile(prayer, state, lang, arabic, h24, padding, reserveIqama)
+                        val minHeight = if (Settings.int("cardHeight") > 0) Settings.int("cardHeight").toFloat()
+                            else BoardLayoutPolicy.automaticTileMinHeight(profile, automatic, rows.size, tileWidth)
+                        PrayerTile(prayer, state, lang, arabic, h24, padding, reserveIqama, minHeight.dp)
                     }
                     repeat(rowColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -719,9 +767,8 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 }
 
 @Composable
-private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean) {
+private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean, minHeight: androidx.compose.ui.unit.Dp) {
     val shape = RoundedCornerShape(Settings.int("corner").dp)
-    val minHeight = Settings.int("cardHeight").dp
     val alpha = if (state == TileState.PAST) .75f else 1f
     val background = if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
     val nameColor = when (state) { TileState.PAST -> boardTextColor("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> boardTextColor("accentColor") }

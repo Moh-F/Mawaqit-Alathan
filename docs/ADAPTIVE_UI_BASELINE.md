@@ -28,3 +28,15 @@ Rebuild test APK with the existing isolated test signing process. Compare identi
 - The owner verified that the local `alathan-test` certificate matches the installed-test-lineage APK from build 87, and updated only `ALATHAN_TEST_KEYSTORE_B64` through GitHub CLI. A fresh workflow run is needed to verify the updated secret; no signing checks are disabled and no production key is involved.
 
 - Fresh build 90 still rejected the Base64 format, although compilation, tests and lint passed. The owner then re-uploaded the existing key using raw ASCII stdin, avoiding PowerShell pipeline encoding. Queue fresh CI; prepare local re-signing of build 90 using the same verified certificate in parallel.
+
+## Build 90 visual checks (23 Dec 2026)
+
+Owner confirmed the locally verified Test 90 installed over Test 87 with settings retained. Automatic layout on phone AVD: ~411×914 (3+2), 320×640 (2+2+1; scroll reaches all prayers/occasions), 600×960 (3+2; scroll needed), 800×1280 (one row; unused vertical space), 1280×800 landscape (five cards visible; unconfigured weather placeholder), Android TV API 25 at 960×540 dp (five cards visible, settings gear shown). ADB size overrides are simulated windows, not physical tablets. Remote focus, modern TV, German, font scaling and real hardware remain pending. Compact fixed settings gear and corner ribbon overlapped scrolling content on the smallest profile. Build 91 automatic signing still failed at Base64 preflight; local signing remains the test path.
+
+## Stage 2 candidate
+
+- Separate compact controls (device/status/title and accessible settings action) from the scrolling board, and reserve an independent bottom ribbon region; the bounded landscape board retains its existing version label. The extra fixed areas reduce the available scroll viewport, especially on very small screens; inspect after build.
+- Visible settings focus ring with localized accessibility label; remote verification still required.
+- Hide only empty weather location placeholder on the board; preserve real configured weather and failure states, and location controls in Settings. Wide board retains symmetric side zones and centered clock.
+- Automatic tablet portrait uses the available vertical viewport; a single prayer row gets bounded minimum card heights when no explicit height is requested. Preserve manually chosen card height and row geometry. UI acceptance pending.
+- No changes to prayer source/rows, scheduling, persisted settings, production signing, or release version.

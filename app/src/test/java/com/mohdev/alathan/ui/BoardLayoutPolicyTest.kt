@@ -86,6 +86,16 @@ class BoardLayoutPolicyTest {
         }
     }
 
+    @Test fun automaticTabletTileHeightIsBoundedAndOptIn() {
+        val tablet = BoardDisplayProfile.classify(800f, 1280f, false)
+        val phone = BoardDisplayProfile.classify(411f, 914f, false)
+        assertEquals(175f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 1, 140f), .001f)
+        assertEquals(200f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 1, 500f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(tablet, false, 1, 140f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 2, 140f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(phone, true, 1, 140f), .001f)
+    }
+
     @Test fun placementChangesPresentationOnly() {
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", false))
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", true))

@@ -109,3 +109,5 @@
 - Test 89: compilation, tests and lint passed; signing failed on first run and retry. Owner matched the existing test certificate with build 87 and updated the test Base64 secret; queue a new workflow to verify. No visual acceptance yet.
 
 - Test 90: code/tests/lint succeeded, but the fresh workflow still rejected Base64. Owner re-uploaded the same verified key using raw ASCII stdin without PowerShell pipeline encoding. Verify again with fresh CI; local signing is a parallel test path.
+
+- 2026-12-23: Owner confirmed Test 90 in-place update and visual baseline for six simulated window/device profiles. Stage 2 candidate separates compact header/ribbon from scroll content, adds visible settings focus, suppresses unconfigured weather placeholder, and adds bounded single-row tablet min-height plus viewport distribution. Unit test added; CI and visual/remote/stress acceptance pending. See docs/ADAPTIVE_UI_BASELINE.md. Test 91 signing still rejected Base64; local signing remains available.

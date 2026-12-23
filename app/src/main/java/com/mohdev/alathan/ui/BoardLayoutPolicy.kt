@@ -48,6 +48,12 @@ internal object BoardLayoutPolicy {
     fun tileWidth(width: Float, columns: Int, gap: Float): Float =
         ((width - (columns.coerceAtLeast(1) - 1) * gap) / columns.coerceAtLeast(1)).coerceAtLeast(0f)
 
+    /** Enlarge a single automatic tablet row without changing explicit card heights or phone rows. */
+    fun automaticTileMinHeight(profile: BoardDisplayProfile, automatic: Boolean, rowCount: Int, tileWidth: Float): Float =
+        if (automatic && rowCount == 1 && !profile.isLandscape && !profile.isTelevision && profile.widthClass != BoardWidthClass.COMPACT)
+            (tileWidth * 1.25f).coerceIn(144f, 200f)
+        else 0f
+
     fun tilePadding(width: Float, requested: Int): Float =
         requested.coerceIn(0, 80).toFloat().coerceAtMost(width * .12f)
 
