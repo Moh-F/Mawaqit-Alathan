@@ -10,12 +10,16 @@ h1{font-size:20px}h2{font-size:15px;color:var(--acc);margin:22px 0 8px;text-tran
 .row{background:var(--card);border-radius:12px;padding:12px 14px;margin:8px 0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .row label{flex:1 1 180px}.row .v{color:var(--mut);min-width:3.5em;text-align:end;font-variant-numeric:tabular-nums}
 input[type=range]{flex:2 1 200px}input[type=text],select{flex:2 1 200px;padding:8px;border-radius:8px;border:1px solid var(--mut);background:transparent;color:inherit}
-input[type=color]{width:56px;height:36px;border:0;background:none}input[type=checkbox]{width:24px;height:24px}
+[hidden]{display:none!important}input[type=file]{flex:2 1 200px;max-width:100%}input[type=color]{width:56px;height:36px;border:0;background:none}input[type=checkbox]{width:24px;height:24px}
 button,a.btn{background:var(--acc);color:#000;border:0;border-radius:10px;padding:10px 14px;text-decoration:none;font:inherit;cursor:pointer}
 #log{font:12px ui-monospace,monospace;background:#000;color:#ddd;border-radius:10px;padding:8px;height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 .e{color:#ff6b6b}.w{color:#ffd166}#st{color:var(--mut);font-size:13px}
 </style></head><body>
 <h1 id="title">Mawaqit Alathan</h1><div id="st"></div><div id="form"></div>
+<h2 id="bkh">Backup</h2>
+<div class="row"><label id="bks"></label><a class="btn" id="bkd"></a></div>
+<div class="row"><label for="bkf" id="bkl"></label><input type="file" id="bkf" accept=".json,application/json"><input type="text" id="bkc" placeholder="XXXX-XXXX-XXXX-XXXX" dir="ltr" maxlength="24" autocomplete="off"><button id="bkr"></button></div>
+<div id="bkm" role="status"></div>
 <h2 id="logh">Log</h2><div style="display:flex;gap:8px;margin-bottom:8px"><a class="btn" id="dl">Download</a><button id="clr">Clear view</button></div>
 <div id="log"></div>
 <script>
@@ -47,6 +51,17 @@ document.getElementById('clr').onclick=()=>logEl.innerHTML='';
 document.getElementById('dl').href='/download?token='+encodeURIComponent(T);
 document.getElementById('title').textContent={ar:'مواقيت الأذان — التحكم',en:'Mawaqit Alathan — Control',de:'Mawaqit Alathan — Steuerung'}[lang];
 document.getElementById('logh').textContent={ar:'سجل الأخطاء',en:'Log',de:'Protokoll'}[lang];
+const B={ar:{h:'النسخ الاحتياطي',s:'ملف مشفّر بإعدادات هذا التطبيق، يفتحه رمز النسخ الاحتياطي فقط',d:'تنزيل نسخة',no:'أنشئ الرمز أولاً على الجهاز: الإعدادات ← النسخ الاحتياطي',l:'استعادة نسخة',r:'استعادة',OK:'عادت الإعدادات',BAD_CODE:'الرمز لا يفتح هذه النسخة',BAD_FILE:'الملف ليس نسخة احتياطية سليمة',OTHER_APP:'هذه نسخة تطبيق آخر',f:'اختر الملف أولاً',x:'تعذّر الاتصال بالجهاز'},
+en:{h:'Backup',s:'Encrypted file with the settings of this app; only the backup code opens it',d:'Download backup',no:'Create the code on the device first: Settings → Backup',l:'Restore a backup',r:'Restore',OK:'Settings restored',BAD_CODE:'This code does not open the backup',BAD_FILE:'This file is not a valid backup',OTHER_APP:'This backup belongs to another app',f:'Choose the file first',x:'The device cannot be reached'},
+de:{h:'Sicherung',s:'Verschlüsselte Datei mit den Einstellungen dieser App; nur der Sicherungscode öffnet sie',d:'Sicherung laden',no:'Zuerst den Code am Gerät erstellen: Einstellungen → Sicherung',l:'Sicherung wiederherstellen',r:'Wiederherstellen',OK:'Einstellungen wiederhergestellt',BAD_CODE:'Dieser Code öffnet die Sicherung nicht',BAD_FILE:'Diese Datei ist keine gültige Sicherung',OTHER_APP:'Diese Sicherung gehört zu einer anderen App',f:'Zuerst die Datei auswählen',x:'Das Gerät ist nicht erreichbar'}}[lang];
+const $=i=>document.getElementById(i);
+$('bkh').textContent=B.h;$('bkd').textContent=B.d;$('bkl').textContent=B.l;$('bkr').textContent=B.r;$('bkd').href='/backup?token='+encodeURIComponent(T);
+api('/api/backup').then(r=>{$('bks').textContent=r.ready?B.s:B.no;$('bkd').hidden=!r.ready});
+$('bkr').onclick=async()=>{const f=$('bkf').files[0],m=$('bkm');if(!f){m.textContent=B.f;return}
+ $('bkr').disabled=true;m.textContent='…';
+ try{const r=await api('/api/restore',{method:'POST',body:JSON.stringify({file:await f.text(),code:$('bkc').value})});m.textContent=B[r.result]||B.x;
+  if(r.result==='OK'){vals=await api('/api/settings');render(window._schema)}}catch(e){m.textContent=B.x}
+ $('bkr').disabled=false};
 (async()=>{window._schema=await api('/api/schema');vals=await api('/api/settings');render(window._schema);
  new EventSource('/stream?token='+encodeURIComponent(T)).onmessage=e=>addLog(e.data)})();
 </script></body></html>
