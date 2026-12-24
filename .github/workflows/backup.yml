@@ -49,7 +49,7 @@ jobs:
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" bash scripts/test-backup.sh
       - name: Device log
         if: failure()
-        run: timeout 30 $ANDROID_HOME/platform-tools/adb logcat -d | grep -E "App/|TestRunner|AndroidRuntime|MediaProvider" | tail -200
+        run: timeout 30 $ANDROID_HOME/platform-tools/adb logcat -d | grep -E "App/|TestRunner|AndroidRuntime|MediaProvider|BackupStore" | tail -200
       - uses: actions/upload-artifact@v4
         if: always()
         with:
