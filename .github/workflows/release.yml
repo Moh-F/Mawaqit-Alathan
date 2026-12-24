@@ -1,66 +1,111 @@
 name: Release
-# Fully automatic: every merge into main whose VERSION_NAME (gradle.properties) has no release yet is built,
-# signed and published as vX.Y.Z; the app then offers the update by itself. A tag pushed by hand still works.
+# Trial first: a pull request (not a draft) that raises VERSION_NAME (gradle.properties) is built and signed, installed
+# over the published version on an emulator and published as the prerelease trial-vX.Y.Z-bN, which only the owner's test
+# devices are offered (scripts/trial.sh). Merging it approves it: exactly that file becomes release vX.Y.Z and the app
+# offers the update to everyone. Without a trial of the merged code nothing is published.
+# The release goes to the repository named in gradle.properties (GITHUB_OWNER/GITHUB_REPO). When the code is in another,
+# private one, the secret RELEASES_TOKEN is needed; the code repository then keeps the R8 mapping of every version.
+# A tag pushed by hand or a release made on GitHub still works (tag -> draft, existing release -> APK attached).
 on:
   push:
     branches: [main]
     tags: ['v*', 'V*']   # phone keyboards often capitalise the first letter
-  # Build again for a release/tag that already exists (e.g. if the automatic run did not start)
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag of the release, e.g. v1.0.2'
-        required: true
+        description: 'Existing tag of the release, e.g. v1.1.0 (empty: the version on main)'
+        required: false
 permissions:
   contents: write
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('trial-{0}', github.event.number) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   release:
-    if: github.repository == 'Moh-F/Mawaqit-Alathan'
+    if: >-
+      github.repository_owner == 'Moh-F' && !github.event.repository.fork && (github.event_name != 'pull_request' ||
+      (github.event.action != 'closed' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
+    outputs:
+      trial: ${{ steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           ref: ${{ inputs.tag || github.ref }}
+
+      - name: Where the release goes
+        env:
+          PUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          scripts/public-repo.sh env | tee -a "$GITHUB_ENV"
+          eval "$(scripts/public-repo.sh env)"
+          if [ "$SPLIT" = true ] && [ "$GITHUB_EVENT_NAME" != pull_request ] && [ -z "$PUB_TOKEN" ]; then echo "::error::Missing secret RELEASES_TOKEN (contents: write on $PUB_REPO)"; exit 1; fi
 
       - name: Version
         id: ver
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ env.SPLIT == 'true' && secrets.RELEASES_TOKEN || github.token }}
+          GH_REPO: ${{ env.PUB_REPO }}
+          CODE_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "branch" ]; then
-            # merge into main: version from gradle.properties; nothing to do when that release already has its APK
+          TAG="${{ inputs.tag }}"; TRIAL=""; FROM=""
+          SOURCE=$(scripts/trial.sh source)
+          if [ -z "$TAG" ] && { [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF_TYPE" = branch ]; }; then
             VER=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
             TAG="v$VER"
             if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'latest.json'; then
               echo "Release $TAG already published - nothing to do"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
             fi
+            if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF_NAME" != main ]; then echo "::error::Versions are published from main only"; exit 1; fi
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              TRIAL="trial-v$VER-b$GITHUB_RUN_NUMBER"
+            else
+              FROM=$(GH_TOKEN="$CODE_TOKEN" GH_REPO="$GITHUB_REPOSITORY" scripts/trial.sh find "$SOURCE" "$VER")
+              if [ -z "$FROM" ]; then
+                echo "::error::Version $VER was not tried in exactly this state, so it is not published. Open a pull request with a new VERSION_NAME."; exit 1
+              fi
+            fi
             echo "AUTO=true" >> "$GITHUB_ENV"
           fi
-          # tag pushed by hand (was empty before: TAG="$TAG") or manual re-run
           [ -z "$TAG" ] && TAG="${GITHUB_REF_NAME}"
           VER="${TAG#v}"; VER="${VER#V}"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "VER=$VER" >> "$GITHUB_ENV"
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-          echo "Building $TAG"
-      - if: steps.ver.outputs.skip != 'true'
+          NAME="${PUB_REPO#*/}"
+          {
+            echo "TAG=$TAG"; echo "VER=$VER"; echo "NAME=$NAME"; echo "APK=$NAME-v$VER.apk"
+            echo "TITLE=$(echo "$NAME" | tr '-' ' ') $VER"
+            echo "SOURCE=$SOURCE"; echo "TRIAL=$TRIAL"; echo "FROM=$FROM"; echo "BUILD=${FROM:+${FROM##*-b}}"
+          } >> "$GITHUB_ENV"
+          { echo "skip=false"; echo "trial=$TRIAL"; echo "from=$FROM"; } >> "$GITHUB_OUTPUT"
+          [ -n "$FROM" ] || echo "BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "${TRIAL:-$TAG}, version $VER${FROM:+: the tested file of $FROM}"
+
+      - if: steps.ver.outputs.from != ''
+        name: Take the file that was tried
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$FROM" --dir out
+          [ "$(sha256sum "out/$APK" | cut -d' ' -f1)" = "$(jq -r .assets.android.sha256 out/latest.json)" ] || { echo "::error::The file of $FROM is damaged"; exit 1; }
+
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: '8.10.2' }
 
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         name: Check signing secrets exist
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KS" ]; then echo "::error::Missing secret KEYSTORE_B64. Run scripts/create_keystore.sh and add the 4 secrets (see README)."; exit 1; fi
+          if [ -z "$KS" ]; then echo "::error::Missing secret KEYSTORE_B64. Add the 4 signing secrets (see README, 'Signing')."; exit 1; fi
 
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         name: Decode keystore
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
@@ -68,47 +113,142 @@ jobs:
           echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
 
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         name: Unit tests
         run: gradle testDebugUnitTest --stacktrace
 
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.from == ''
         name: Build signed release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleRelease -PVERSION_NAME="$VER" -PversionCode="${{ github.run_number }}" --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "Mawaqit-Alathan-v$VER.apk"
+          gradle assembleRelease -PVERSION_NAME="$VER" -PversionCode="$BUILD" --stacktrace
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/$APK"
+          [ "$SPLIT" != true ] || gzip -9c app/build/outputs/mapping/release/mapping.txt > out/mapping.txt.gz
+          ls -la out
 
       - if: steps.ver.outputs.skip != 'true'
         name: Verify the APK is signed
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          "$APKSIGNER" verify --print-certs "Mawaqit-Alathan-v$VER.apk" | head -5
+          "$APKSIGNER" verify --print-certs "out/$APK" | head -3
 
       - if: steps.ver.outputs.skip != 'true'
         name: Create latest.json (used by the in-app updater)
         run: |
-          APK="Mawaqit-Alathan-v$VER.apk"
-          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-          jq -n --arg v "$VER" --argjson b "${{ github.run_number }}" --arg sha "$SHA" \
-            --arg url "https://github.com/${{ github.repository }}/releases/download/$TAG/$APK" \
+          SHA=$(sha256sum "out/$APK" | cut -d' ' -f1)
+          BASE="$PUB_REPO/releases/download/$TAG"; [ -z "$TRIAL" ] || BASE="$GITHUB_REPOSITORY/releases/download/$TRIAL"
+          jq -n --arg v "$VER" --argjson b "$BUILD" --arg sha "$SHA" --argjson size "$(stat -c %s "out/$APK")" \
+            --arg url "https://github.com/$BASE/$APK" \
             --arg ar "$(cat release_notes/ar.md)" --arg en "$(cat release_notes/en.md)" --arg de "$(cat release_notes/de.md)" \
-            '{version:$v,build:$b,minBuild:1,mandatory:false,notes:{ar:$ar,en:$en,de:$de},assets:{android:{url:$url,sha256:$sha}}}' > latest.json
-          cat latest.json
+            '{version:$v,build:$b,minBuild:1,mandatory:false,notes:{ar:$ar,en:$en,de:$de},assets:{android:{url:$url,sha256:$sha,size:$size}}}' > out/latest.json
+          # source and pr: how trial.sh finds this trial again
+          if [ -n "$TRIAL" ]; then
+            jq --arg s "$SOURCE" --argjson pr "${{ github.event.number || 0 }}" '. + {source:$s, pr:$pr}' out/latest.json > trial.json && mv trial.json out/latest.json
+          fi
+          cat out/latest.json
 
-      - if: steps.ver.outputs.skip != 'true'
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial != ''
+        uses: actions/upload-artifact@v4
+        with: { name: trial, path: out/, retention-days: 3, if-no-files-found: error }
+
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial == ''
+        name: Public files (README, privacy, changelog)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: scripts/public-repo.sh files
+
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial == ''
         name: Publish release
+        env:
+          GH_TOKEN: ${{ env.SPLIT == 'true' && secrets.RELEASES_TOKEN || github.token }}
+          GH_REPO: ${{ env.PUB_REPO }}
+        run: |
+          # the commit only exists in the code repository
+          target=(--target "$GITHUB_SHA"); [ "$SPLIT" = true ] && target=()
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/$APK" out/latest.json --clobber
+            # a draft left behind by an earlier failed automatic run is published now
+            if [ "$AUTO" = "true" ] && [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
+              gh release edit "$TAG" --draft=false --latest --title "$TITLE"
+            fi
+          elif [ "$AUTO" = "true" ]; then
+            { cat release_notes/ar.md; echo; echo "---"; echo; cat release_notes/en.md; echo; echo "---"; echo; cat release_notes/de.md; } > out/notes.md
+            gh release create "$TAG" "out/$APK" out/latest.json "${target[@]}" --title "$TITLE" --notes-file out/notes.md --latest
+          else
+            gh release create "$TAG" "out/$APK" out/latest.json --draft --title "$TAG" --notes-file release_notes/en.md
+          fi
+          echo "### Released $TAG: https://github.com/$PUB_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial == '' && env.SPLIT == 'true'
+        name: Keep the R8 mapping (private, needed to read the stack traces of this version)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "Mawaqit-Alathan-v$VER.apk" latest.json --clobber
-          elif [ "$AUTO" = "true" ]; then
-            { cat release_notes/ar.md; echo; echo "---"; echo; cat release_notes/en.md; echo; echo "---"; echo; cat release_notes/de.md; } > notes.md
-            gh release create "$TAG" "Mawaqit-Alathan-v$VER.apk" latest.json --target "${GITHUB_SHA}" --title "Mawaqit Alathan $VER" --notes-file notes.md --latest
-          else
-            gh release create "$TAG" "Mawaqit-Alathan-v$VER.apk" latest.json --draft --title "$TAG" --notes-file release_notes/en.md
-          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" out/mapping.txt.gz --clobber
+          else gh release create "$TAG" out/mapping.txt.gz --target "$GITHUB_SHA" --title "$TITLE (mapping)" --notes "Build $BUILD. The app itself is in $PUB_REPO." --latest=false; fi
+
+      - if: steps.ver.outputs.skip != 'true' && steps.ver.outputs.trial == '' && env.AUTO == 'true'
+        name: Remove the trials up to this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/trial.sh clean "$BUILD"
+
+  # The signed trial is installed over the published version and started, then the test devices are offered it.
+  trial:
+    needs: release
+    if: needs.release.outputs.trial != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: trial, path: out }
+      - name: The published version
+        run: |
+          eval "$(scripts/public-repo.sh env)"
+          curl -fsSL "https://github.com/$PUB_REPO/releases/latest/download/latest.json" -o old.json
+          curl -fsSL "$(jq -r .assets.android.url old.json)" -o old.apk
+          echo "$(jq -r .assets.android.sha256 old.json)  old.apk" | sha256sum -c
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start an emulator
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          IMG="system-images;android-30;google_apis;x86_64"   # this image also runs the arm code of the signed APK
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "emulator" "platform-tools" "$IMG" > /dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" --force
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+      - name: Update from the published version and start
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/trial.sh try old.apk out/*.apk
+      - name: Offer it to the test devices
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TRIAL: ${{ needs.release.outputs.trial }}
+        run: |
+          gh release create "$TRIAL" out/* --prerelease --latest=false --title "Trial ${TRIAL#trial-}" \
+            --notes "Trial build of #${{ github.event.number }} for the owner's test devices. Not a release."
+          echo "### Trial $TRIAL is ready" >> "$GITHUB_STEP_SUMMARY"
+
+  # A pull request closed without a merge: its trials go away. The next version has a higher build and replaces them on the devices.
+  rejected:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && !github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/trial.sh drop "${{ github.event.number }}"
