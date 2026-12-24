@@ -3,6 +3,7 @@ package com.mohdev.alathan.data
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 
 object PrayerParser {
     fun normTime(s: String?): String? {
@@ -10,7 +11,7 @@ object PrayerParser {
         val h = m.groupValues[1].toInt()
         val mi = m.groupValues[2].toInt()
         if (h > 23 || mi > 59) return null
-        return "%02d:%02d".format(h, mi)
+        return String.format(Locale.US, "%02d:%02d", h, mi)
     }
     private fun minuteOf(hhmm: String): Int {
         val (h, m) = hhmm.split(":").map { it.toInt() }
@@ -19,7 +20,7 @@ object PrayerParser {
     private fun addMinutes(hhmm: String, plus: Int): String {
         val (h, m) = hhmm.split(":").map { it.toInt() }
         val total = ((h * 60 + m + plus) % 1440 + 1440) % 1440
-        return "%02d:%02d".format(total / 60, total % 60)
+        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
     /** Relative iqama values are converted only when supplied by the mosque's iqama calendar. */
     fun iqamaFor(prayerTime: String, v: String?): String? {
@@ -31,10 +32,7 @@ object PrayerParser {
         return addMinutes(prayerTime, n)
     }
     fun extractConfData(html: String): JSONObject? {
-        val idx = html.indexOf("confData")
-        if (idx < 0) return null
-        val start = html.indexOf('{', idx)
-        if (start < 0) return null
+        val start = Regex("""\bconfData\s*=\s*\{""").find(html)?.range?.last ?: return null
         var depth = 0
         var inStr = false
         var esc = false
@@ -55,7 +53,15 @@ object PrayerParser {
     }
     /** calendar[month-1][day] = [fajr, sunrise, dhuhr, asr, maghrib, isha]. */
     fun fromMawaqit(html: String, dateCal: Calendar, date: String, now: Long, mosqueUrl: String): DayTimes? {
-        val conf = extractConfData(html) ?: return null
+        val literal = extractConfData(html)
+        if (literal != null) fromConfig(literal, dateCal, date, now, mosqueUrl)?.let { return it }
+        val encoded = MawaqitPagePayload.payload(html) ?: return null
+        val conf = MawaqitPagePayload.decode(encoded) ?: return null
+        return fromConfig(conf, dateCal, date, now, mosqueUrl)
+    }
+
+    /** Read exclusively the calendar row for the requested date, not the page's transient times. */
+    internal fun fromConfig(conf: JSONObject, dateCal: Calendar, date: String, now: Long, mosqueUrl: String): DayTimes? {
         val calendar = conf.optJSONArray("calendar") ?: return null
         if (calendar.length() != 12) return null
         val month = calendar.optJSONObject(dateCal.get(Calendar.MONTH)) ?: return null

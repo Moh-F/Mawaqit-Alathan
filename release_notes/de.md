@@ -1,2 +1,2 @@
-- Fehlerberichte gehen an das Entwickler-Dashboard (keine persönlichen Daten), damit Probleme schnell behoben werden
-- Funktionsschalter über das Dashboard
+- Gebetszeiten werden wieder aus Moscheeseiten im neuen mawaqit-Format geladen, nur aus dem Kalender deiner Moschee
+- Die gewählte Sprache bleibt nach einem Neustart auf Geräten vor Android 13 erhalten
