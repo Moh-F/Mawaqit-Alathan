@@ -62,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.mohdev.alathan.BuildConfig
 import com.mohdev.alathan.core.AppLog
+import com.mohdev.alathan.core.HeightClass
 import com.mohdev.alathan.core.Note
 import com.mohdev.alathan.core.NoteKind
 import com.mohdev.alathan.core.Settings
@@ -235,6 +236,8 @@ private fun UpdateWindow(appName: String, lang: String) {
     }
     val a = adaptive()
     val sheet = a.width == WidthClass.Compact && !a.isTv
+    // a phone held sideways: tighter, all buttons in one row, so that the points keep their room
+    val low = a.height == HeightClass.Compact && !a.isTv
     // the remote starts on the main button (the window needs a moment before it can take focus)
     val first = remember { FocusRequester() }
     LaunchedEffect(step) { delay(150); runCatching { first.requestFocus() } }
@@ -243,11 +246,11 @@ private fun UpdateWindow(appName: String, lang: String) {
         onDismissRequest = { if (!forced) later() },
         properties = DialogProperties(dismissOnBackPress = !forced, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
     ) {
-        Box(Modifier.fillMaxSize().padding(if (sheet) 12.dp else 24.dp), contentAlignment = if (sheet) Alignment.BottomCenter else Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(if (sheet || low) 12.dp else 24.dp), contentAlignment = if (sheet) Alignment.BottomCenter else Alignment.Center) {
             val shape = RoundedCornerShape(28.dp)
             Column(
-                Modifier.widthIn(max = 570.dp).fillMaxWidth().background(Panel, shape).padding(24.dp).testTag("update-window"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.widthIn(max = if (low) 680.dp else 570.dp).fillMaxWidth().background(Panel, shape).padding(horizontal = 24.dp, vertical = if (low) 14.dp else 24.dp).testTag("update-window"),
+                verticalArrangement = Arrangement.spacedBy(if (low) 8.dp else 14.dp),
             ) {
                 val title = when {
                     info == null -> T.titleDone
@@ -257,11 +260,11 @@ private fun UpdateWindow(appName: String, lang: String) {
                     else -> T.titleNew
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(56.dp)
+                    AppIcon(if (low) 44.dp else 56.dp)
                     Column {
                         Text("$appName · ${title.get(lang)}", color = Muted, fontSize = a.text(14f))
                         if (info?.trial ?: news!!.trial) Text(T.trial.get(lang), color = Color(0xFFF6C48A), fontSize = a.text(14f), fontWeight = FontWeight.SemiBold)
-                        Text(ltr(info?.version ?: news!!.version), color = Color.White, fontSize = a.text(28f), fontWeight = FontWeight.Bold)
+                        Text(ltr(info?.version ?: news!!.version), color = Color.White, fontSize = a.text(if (low) 22f else 28f), fontWeight = FontWeight.Bold)
                     }
                 }
                 val sub = when {
@@ -284,7 +287,9 @@ private fun UpdateWindow(appName: String, lang: String) {
                     if (info != null) UpdateNotes.parse(info.note(lang), BuildConfig.VERSION_NAME) else UpdateNotes.parse(news!!.note(lang), news.from)
                 }
                 Points(points, lang)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val canSkip = info != null && !forced && step == UpdateState.Step.OFFER
+                val skip = { Updater.skip(ctx, info!!); UpdateState.clear() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (info == null) MainButton(T.ok.get(lang), first) { later() }
                     else {
                         if (step != UpdateState.Step.LOADING) {
@@ -296,10 +301,11 @@ private fun UpdateWindow(appName: String, lang: String) {
                             modifier = Modifier.weight(1f).focusRing().let { if (step == UpdateState.Step.LOADING) it.focusRequester(first) else it },
                             colors = ButtonDefaults.buttonColors(containerColor = Raised, contentColor = Ink),
                         ) { Text((if (step == UpdateState.Step.LOADING) T.hide else T.later).get(lang), maxLines = 1) }
+                        if (low && canSkip) TextButton(onClick = skip, modifier = Modifier.focusRing()) { Text(T.skip.get(lang), color = Muted, maxLines = 1) }
                     }
                 }
-                if (info != null && !forced && step == UpdateState.Step.OFFER) {
-                    TextButton(onClick = { Updater.skip(ctx, info); UpdateState.clear() }, modifier = Modifier.align(Alignment.CenterHorizontally).focusRing()) {
+                if (!low && canSkip) {
+                    TextButton(onClick = skip, modifier = Modifier.align(Alignment.CenterHorizontally).focusRing()) {
                         Text(T.skip.get(lang), color = Muted, maxLines = 1)
                     }
                 }
