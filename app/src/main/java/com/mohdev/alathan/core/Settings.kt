@@ -89,6 +89,7 @@ object Schema {
         FChoice("updateMode", gSystem, Tri("نمط التحديث", "Update mode", "Update-Modus"), "silent",
             listOf("silent" to Tri("صامت، ثم شو الجديد", "Silent, then what's new", "Still, danach Neuerungen"), "prompt" to Tri("اسألني", "Ask me", "Nachfragen"))),
         FBool("lanServer", gSystem, Tri("التحكم من الهاتف وسجل الأخطاء (الشبكة المحلية)", "Phone control & log viewer (LAN)", "Handy-Steuerung & Log (LAN)"), false),
+        FBool("autoBackup", gSystem, Tri("نسخة احتياطية تلقائية كل يوم", "Automatic backup every day", "Automatische Sicherung jeden Tag"), true),
         FBool("stats", gSystem, Tri("إحصاءات مجهولة وتقارير الأخطاء (بدون بيانات شخصية)", "Anonymous statistics and error reports (no personal data)", "Anonyme Statistik und Fehlerberichte (keine persönlichen Daten)"), true),
     )
 

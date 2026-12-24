@@ -93,6 +93,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
                 if (u != null) UpdateState.offer(u, show = true) else status = Names.upToDate.get(lang)
             }
         })
+        add(Item.Action(BackupNames.title) { AppState.backupOpen = true })
         add(Item.Action(Names.viewLog) { AppState.showLog = true })
         add(Item.Action(Names.clearLog) { AppLog.clear(); status = Names.done.get(lang) })
         add(Item.Action(Names.reset) { Settings.resetAll(); status = Names.done.get(lang) })

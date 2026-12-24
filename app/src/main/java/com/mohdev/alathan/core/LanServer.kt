@@ -114,7 +114,7 @@ object LanServer {
         val query = target.substringAfter('?', "").split("&").filter { it.contains("=") }
             .associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
         val len = headers["content-length"]?.toIntOrNull() ?: 0
-        if (len > 65_536) { send(out, 413, "text/plain", "Too large".toByteArray()); return }
+        if (len > (if (path == "/api/restore") 6_000_000 else 65_536)) { send(out, 413, "text/plain", "Too large".toByteArray()); return }
         val body = ByteArray(len)
         var read = 0
         while (read < len) { val n = input.read(body, read, len - read); if (n < 0) break; read += n }
@@ -135,6 +135,20 @@ object LanServer {
                 main.post { applied = Settings.applyJson(o); latch.countDown() }
                 latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
                 send(out, 200, json, JSONObject().put("applied", applied).toString().toByteArray())
+            }
+            // encrypted settings backup: saved on the phone or computer that has this page open, and brought back from there
+            method == "GET" && path == "/backup" -> {
+                val at = System.currentTimeMillis()
+                val file = Backup.text(at)
+                if (file == null) send(out, 409, "text/plain", "no backup code".toByteArray())
+                else send(out, 200, json, file.toByteArray(), "Content-Disposition: attachment; filename=\"${BackupStore.fileName(Backup.APP, at)}\"\r\n")
+            }
+            method == "GET" && path == "/api/backup" -> send(out, 200, json, JSONObject().put("ready", Backup.code.isNotEmpty()).toString().toByteArray())
+            method == "POST" && path == "/api/restore" -> {
+                val o = runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
+                if (o == null) { send(out, 400, "text/plain", "Bad JSON".toByteArray()); return }
+                val r = kotlinx.coroutines.runBlocking { Backup.restore(o.optString("file"), o.optString("code")) }
+                send(out, 200, json, JSONObject().put("result", r.name).toString().toByteArray())
             }
             method == "GET" && path == "/api/log" ->
                 send(out, 200, json, org.json.JSONArray(AppLog.recent()).toString().toByteArray())

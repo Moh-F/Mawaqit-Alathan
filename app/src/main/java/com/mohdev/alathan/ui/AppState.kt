@@ -12,6 +12,7 @@ object AppState {
     var tomorrow by mutableStateOf<DayTimes?>(null)
     var settingsOpen by mutableStateOf(false)
     var showLog by mutableStateOf(false)
+    var backupOpen by mutableStateOf(false)
     var loading by mutableStateOf(false)
     suspend fun refreshTimes(ctx: Context) {
         loading = true
