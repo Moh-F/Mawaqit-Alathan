@@ -43,6 +43,8 @@ adb install -r -g "$OLD" || fail "install"
 printf '%s' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="showSeconds">false</string><string name="showCountdown">false</string></map>' > settings.xml
 adb push settings.xml /data/local/tmp/settings.xml > /dev/null && adb shell chmod 644 /data/local/tmp/settings.xml
 adb shell "run-as $PKG mkdir -p shared_prefs; run-as $PKG cp /data/local/tmp/settings.xml shared_prefs/settings.xml" || fail "settings"
+# a fresh emulator has no network for a moment; the app looks for updates only once at its start
+for _ in $(seq 60); do adb shell ping -c 1 -W 1 10.0.2.2 > /dev/null 2>&1 && break; sleep 1; done
 adb logcat -c
 if [ "$MODE" = silent ]; then
   adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
