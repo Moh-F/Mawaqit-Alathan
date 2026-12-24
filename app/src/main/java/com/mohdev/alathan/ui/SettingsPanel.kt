@@ -90,7 +90,7 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         add(Item.Action(Names.checkUpdate) {
             scope.launch {
                 val u = Updater.check(ctx, ignoreSnooze = true)
-                if (u != null) AppState.update = u else status = Names.upToDate.get(lang)
+                if (u != null) UpdateState.offer(u, show = true) else status = Names.upToDate.get(lang)
             }
         })
         add(Item.Action(Names.viewLog) { AppState.showLog = true })

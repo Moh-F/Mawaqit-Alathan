@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+- Shared update system (App-Template docs/UPDATE-SYSTEM.md): silent updates on Android 12+, a small notice elsewhere, "what's new" points, trial builds for test devices
+- The screen stays open for weeks, so it also offers an update with a small notice once a day
+
 ## 1.0.5
 - Prayer times load again from mosque pages in mawaqit.net's new encoded format; still only the mosque's own calendar
 - The chosen language survives a restart before Android 13
