@@ -53,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.mohdev.alathan.BuildConfig
 import com.mohdev.alathan.R
 import com.mohdev.alathan.core.AppLog
+import com.mohdev.alathan.core.Backup
 import com.mohdev.alathan.core.Fmt
 import com.mohdev.alathan.core.LanServer
 import com.mohdev.alathan.core.Settings
@@ -155,6 +156,7 @@ fun AppContent() {
     }
     BackHandler(AppState.settingsOpen) { AppState.settingsOpen = false }
     // shared dashboard of all apps: anonymous statistics, message / forced update / block from the developer
+    LaunchedEffect(Unit) { while (true) { Backup.daily(ctx); delay(3 * 3_600_000L) } }
     LaunchedEffect(Unit) {
         delay(20_000)
         while (true) {
@@ -176,6 +178,7 @@ fun AppContent() {
         }
     }
     AppState.update?.let { UpdateDialog(it) }
+    if (AppState.backupOpen) BackupDialog { AppState.backupOpen = false }
     if (AppState.showLog) LogDialog()
     Stats.message?.let { m ->
         AlertDialog(

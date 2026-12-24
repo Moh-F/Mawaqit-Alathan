@@ -14,6 +14,7 @@ object AppState {
     var update by mutableStateOf<UpdateInfo?>(null)
     var settingsOpen by mutableStateOf(false)
     var showLog by mutableStateOf(false)
+    var backupOpen by mutableStateOf(false)
     var loading by mutableStateOf(false)
     suspend fun refreshTimes(ctx: Context) {
         loading = true
