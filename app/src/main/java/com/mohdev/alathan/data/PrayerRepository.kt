@@ -54,6 +54,19 @@ object PrayerRepository {
         } finally { c.disconnect() }
     }
 
+    /** The page's encoding key changed: take the new one from the build scripts this page itself loads. */
+    private fun configWithNewKey(html: String, page: String): JSONObject? {
+        val payload = MawaqitPagePayload.payload(html) ?: return null
+        if (MawaqitPagePayload.decode(payload) != null) return null      // the known key fits, only the row is missing
+        val start = System.nanoTime()
+        for (script in MawaqitPagePayload.scriptUrls(html, page)) {
+            if (System.nanoTime() - start > 10_000_000_000L) break
+            val js = runCatching { httpGet(script, 3_000) }.getOrNull() ?: continue
+            MawaqitPagePayload.keys(js).firstNotNullOfOrNull { MawaqitPagePayload.decode(payload, it) }?.let { return it }
+        }
+        return null
+    }
+
     /** Reads only exact date rows in the configured mosque's Mawaqit calendar. */
     suspend fun loadPair(ctx: Context): Pair<DayTimes?, DayTimes?> = withContext(Dispatchers.IO) {
         val mosque = Settings.str("mosqueUrl").trim()
@@ -69,8 +82,13 @@ object PrayerRepository {
         var tomorrow: DayTimes? = null
         runCatching {
             val html = httpGet(mosque)
-            today = PrayerParser.fromMawaqit(html, todayCal, todayDate, System.currentTimeMillis(), mosque)
-            tomorrow = PrayerParser.fromMawaqit(html, tomorrowCal, tomorrowDate, System.currentTimeMillis(), mosque)
+            val now = System.currentTimeMillis()
+            today = PrayerParser.fromMawaqit(html, todayCal, todayDate, now, mosque)
+            tomorrow = PrayerParser.fromMawaqit(html, tomorrowCal, tomorrowDate, now, mosque)
+            if (today == null) configWithNewKey(html, mosque)?.let { conf ->
+                today = PrayerParser.fromConfig(conf, todayCal, todayDate, now, mosque)
+                tomorrow = PrayerParser.fromConfig(conf, tomorrowCal, tomorrowDate, now, mosque)
+            }
             if (today == null) throw IllegalStateException("Mawaqit calendar has no valid row for $todayDate")
             saveCache(ctx, today!!)
             if (tomorrow != null) saveCache(ctx, tomorrow!!)
