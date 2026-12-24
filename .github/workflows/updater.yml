@@ -6,6 +6,7 @@ on:
       - 'app/src/main/java/com/mohdev/alathan/core/Updat*.kt'
       - 'app/src/main/java/com/mohdev/alathan/core/SilentUpdate.kt'
       - 'app/src/main/java/com/mohdev/alathan/ui/UpdateUi.kt'
+      - 'app/src/debug/AndroidManifest.xml'
       - 'scripts/test-updater.sh'
       - '.github/workflows/updater.yml'
   workflow_dispatch:
