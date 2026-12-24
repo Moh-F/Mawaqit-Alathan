@@ -1,0 +1,63 @@
+name: Updater
+# A real update on emulators (scripts/test-updater.sh): installed silently on a new Android, offered by a notice on an old one.
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/mohdev/alathan/core/Updat*.kt'
+      - 'app/src/main/java/com/mohdev/alathan/core/SilentUpdate.kt'
+      - 'app/src/main/java/com/mohdev/alathan/ui/UpdateUi.kt'
+      - 'scripts/test-updater.sh'
+      - '.github/workflows/updater.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: updater-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, mode: silent }
+          - { api: 25, mode: notice }   # the Android version of the Fire TV stick
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: '8.10.2' }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Build an old and a new version
+        run: |
+          P="-PDASH_URL= -PUPDATE_URL=http://10.0.2.2:8000/latest.json --stacktrace"
+          gradle assembleDebug -PversionCode=1000 -PVERSION_NAME=1.0.5 $P && cp app/build/outputs/apk/debug/app-debug.apk old.apk
+          gradle assembleDebug -PversionCode=1001 -PVERSION_NAME=9.9.9 $P && cp app/build/outputs/apk/debug/app-debug.apk new.apk
+      - name: Start an emulator (API ${{ matrix.api }})
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" > /dev/null
+          echo no | avdmanager create avd -n t -d pixel -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --force
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          adb shell wm size; adb shell wm density
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" bash scripts/test-updater.sh ${{ matrix.mode }} old.apk new.apk
+      - name: Pictures (small, as base64, for whoever can only read the log)
+        if: always()
+        run: |
+          sudo apt-get install -y -q imagemagick > /dev/null
+          for f in shots/*.png; do echo "PIC $f $(convert "$f" -resize 540x -quality 70 jpg:- | base64 -w0)"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: updater-shots-${{ matrix.api }}
+          retention-days: 3
+          path: shots/**
