@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.6
+- Prayer times are refused when the mosque's page redirects to another mosque or another site
+
 ## 1.0.5
 - Prayer times load again from mosque pages in mawaqit.net's new encoded format; still only the mosque's own calendar
 - The chosen language survives a restart before Android 13

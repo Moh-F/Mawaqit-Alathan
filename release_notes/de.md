@@ -1,2 +1,1 @@
-- Gebetszeiten werden wieder aus Moscheeseiten im neuen mawaqit-Format geladen, nur aus dem Kalender deiner Moschee
-- Die gewählte Sprache bleibt nach einem Neustart auf Geräten vor Android 13 erhalten
+- Gebetszeiten werden abgelehnt, wenn der Link zu einer anderen Moschee oder Website weiterleitet

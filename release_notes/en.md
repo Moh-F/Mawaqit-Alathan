@@ -1,2 +1,1 @@
-- Prayer times load again from mosque pages in mawaqit's new format, only from your mosque's own calendar
-- The language you chose stays after a restart on devices older than Android 13
+- Prayer times are refused if the link redirects to another mosque or another site

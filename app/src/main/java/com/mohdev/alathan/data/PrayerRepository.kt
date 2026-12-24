@@ -30,16 +30,41 @@ object PrayerRepository {
     }
     fun validMosqueUrl(u: String): Boolean = runCatching {
         val url = URL(u.trim())
-        url.protocol == "https" && (url.host == "mawaqit.net" || url.host == "www.mawaqit.net")
+        url.protocol == "https" && site(url) == "mawaqit.net"
     }.getOrDefault(false)
 
-    private fun httpGet(url: String, timeoutMs: Int = 10_000): String {
+    /** Still the configured page: https, mawaqit.net and the same last path part, which names the mosque ("/ar/x" = "/ar/m/x"). */
+    internal fun samePage(configured: String, actual: String): Boolean = runCatching {
+        val slug = lastPart(URL(configured.trim()))
+        validMosqueUrl(actual) && slug.isNotEmpty() && slug.equals(lastPart(URL(actual.trim())), ignoreCase = true)
+    }.getOrDefault(false)
+
+    private fun site(url: URL) = url.host.lowercase(Locale.ROOT).removePrefix("www.")
+    private fun lastPart(url: URL) = url.path.trimEnd('/').substringAfterLast('/')
+
+    /** A redirect is followed only to the same mosque's page: another mosque's times are never used. */
+    private fun httpGet(page: String, timeoutMs: Int = 10_000): String {
+        var at = page
+        repeat(5) {
+            val (body, next) = request(at, timeoutMs)
+            if (body != null) return body
+            at = URL(URL(at), next!!).toString()
+            check(samePage(page, at)) { "page redirects to another page" }
+        }
+        error("too many redirects")
+    }
+
+    /** The page's text, or where it redirects to. */
+    private fun request(url: String, timeoutMs: Int): Pair<String?, String?> {
         val c = URL(url).openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false
         c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
         c.setRequestProperty("User-Agent", UA)
         c.setRequestProperty("Accept-Language", "en,ar;q=0.8,de;q=0.6")
         try {
-            if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
+            val status = c.responseCode
+            if (status in setOf(301, 302, 303, 307, 308)) c.getHeaderField("Location")?.let { return null to it }
+            if (status != 200) throw IllegalStateException("HTTP $status")
             val buf = StringBuilder()
             c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
                 val chunk = CharArray(8192)
@@ -50,7 +75,7 @@ object PrayerRepository {
                     if (buf.length > 4_000_000) throw IllegalStateException("response too large")
                 }
             }
-            return buf.toString()
+            return buf.toString() to null
         } finally { c.disconnect() }
     }
 
