@@ -31,8 +31,10 @@ import java.util.UUID
  * minute after they happen, or with the next ping after a crash, so the developer can see and fix them.
  */
 object Stats {
-    private const val URL_BASE = "https://apps-dashboard.moh-online83.workers.dev"
-    private const val APP = "mawaqit-alathan"
+    private const val URL_BASE = BuildConfig.DASH_URL
+    private const val APP = BuildConfig.DASH_APP
+    /** off: the user switched the statistics off, or a build without a dashboard (the emulator test) */
+    private fun off() = URL_BASE.isEmpty() || !Settings.bool("stats")
 
     var message by mutableStateOf<String?>(null)
     var warn by mutableStateOf(false)
@@ -76,7 +78,7 @@ object Stats {
 
     /** sends the error reports waiting on the device (kept until the dashboard accepted them) */
     fun sendReports(ctx: Context) {
-        if (!Settings.bool("stats")) return
+        if (off()) return
         val pending = AppLog.pendingReports()
         if (pending.isEmpty()) return
         val arr = JSONArray()
@@ -93,7 +95,7 @@ object Stats {
     }
 
     suspend fun ping(ctx: Context, lang: String) = withContext(Dispatchers.IO) {
-        if (!Settings.bool("stats")) return@withContext
+        if (off()) return@withContext
         runCatching {
             val body = device(ctx).put("lang", lang).put("errors", AppLog.errorCount)
             val answer = post("/v1/ping", body) ?: return@runCatching
