@@ -92,6 +92,29 @@ object AppLog {
         f.writeText(lines.takeLast(MAX_PENDING).joinToString("\n", postfix = "\n"))
     }
 
+    /** what [ExitReports] found out about the end of an earlier run */
+    val exits = object : ExitReports.Out {
+        override fun logBefore(time: Long): String {
+            val at = ExitReports.utc(time)
+            val f = dir?.let { File(it, "app.log") }?.takeIf { it.exists() } ?: return ""
+            // the file starts with the older runs; the lines of this run are later than the exit
+            return f.useLines { all ->
+                val last = ArrayDeque<String>()
+                all.forEach { if (it.substringAfter("\"t\":\"", "").take(24).let { t -> t.isNotEmpty() && t <= at }) { last.addLast(it); if (last.size > CONTEXT_LINES) last.removeFirst() } }
+                last.joinToString("\n") { compact(it) }
+            }
+        }
+
+        override fun report(report: JSONObject) {
+            for (k in listOf("ctx", "st")) if (report.has(k)) report.put(k, Redact.text(report.getString(k)))
+            write(Level.WARN, "exit", "previous run ${report.getString("t")}: ${report.getString("m")}")
+            if (report.getString("l") != "warn") errorCount++
+            val line = report.toString()
+            io.execute { addPending(line) }
+            runCatching { onError?.invoke() }
+        }
+    }
+
     /** error reports not yet sent (oldest first, at most 20) */
     fun pendingReports(): List<String> = runCatching {
         io.submit(Callable<List<String>> { pendingFile()?.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() } ?: emptyList() })

@@ -4,6 +4,7 @@ package com.mohdev.alathan
 import android.app.Application
 import com.mohdev.alathan.core.AppLog
 import com.mohdev.alathan.core.Backup
+import com.mohdev.alathan.core.ExitReports
 import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.core.SilentUpdate
 import com.mohdev.alathan.core.Stats
@@ -17,5 +18,6 @@ class App : Application() {
         Backup.init(this)
         AppLog.onError = { Stats.reportSoon(this) }
         SilentUpdate.init(this)
+        ExitReports.start(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, AppLog.exits)
     }
 }
