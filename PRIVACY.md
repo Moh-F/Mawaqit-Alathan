@@ -4,7 +4,7 @@
 Network requests the app makes: (1) your mosque page on `mawaqit.net` (only if you enter one),
 (2) `github.com` to check for updates and download them (a plain request without any identifier),
 (3) optional anonymous usage statistics to the developer's own server (`apps-dashboard…workers.dev`, Cloudflare): a random installation id, app version,
-device type/model, Android version, language and number of errors, at start and every 12 h; plus error reports (message, stack trace and the last log lines, with e-mail addresses, tokens and IP addresses removed) — switch off in Settings → System → "Anonymous usage statistics". The IP address is not stored.
+device type/model, Android version, language and number of errors, at start and every 12 h; plus error reports, also about a freeze or a sudden end of the previous run on Android 11+ (message, stack trace and the last log lines, with e-mail addresses, tokens and IP addresses removed) — switch off in Settings → System → "Anonymous usage statistics". The IP address is not stored.
 Settings, cached times and the log stay on the device. The optional phone-control page runs only on your home network, is off by default and protected by a one-time token.
 Logs have e-mail addresses, tokens and IP addresses removed. Permissions: INTERNET, ACCESS_NETWORK_STATE, REQUEST_INSTALL_PACKAGES (to install updates you approve).
 
