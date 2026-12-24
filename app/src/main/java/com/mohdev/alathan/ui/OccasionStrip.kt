@@ -134,7 +134,7 @@ internal fun occasionRows(now: Long, lang: String, arabic: Boolean, day: DayTime
 
 /** One calm rotating row on TV; a full readable list on compact displays. */
 @Composable
-internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, compact: Boolean, modifier: Modifier = Modifier) {
+internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, compact: Boolean, modifier: Modifier = Modifier, tablet: Boolean = false) {
     if (rows.isEmpty()) return
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
     val accent = Color(0xFFF4C95D)
@@ -145,11 +145,11 @@ internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, co
         visible.forEach { row ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(row.label, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(row.label, color = Color.White, fontSize = if (tablet) 18.sp else if (compact) 14.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (row.estimated) Text(Tri("تقديري حسب التقويم الهجري", "Estimated Hijri calendar date", "Geschätztes Hidschri-Datum").get(lang),
-                        color = Color.White.copy(alpha = .7f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = Color.White.copy(alpha = .7f), fontSize = if (tablet) 13.sp else 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(row.value, color = accent, fontSize = if (compact) 16.sp else 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(row.value, color = accent, fontSize = if (tablet) 21.sp else if (compact) 16.sp else 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

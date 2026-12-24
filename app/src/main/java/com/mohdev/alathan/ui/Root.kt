@@ -202,9 +202,6 @@ fun AppContent() {
                 if (AppState.settingsOpen) SettingsPanel(Modifier.align(Alignment.CenterEnd).width(settingsWidth))
             }
         }
-        if (Settings.bool("showRibbon") && compactWidth && !AppState.settingsOpen) {
-            VersionRibbon("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.align(Alignment.BottomEnd))
-        }
     }
     AppState.update?.let { UpdateDialog(it) }
     if (AppState.showLog) LogDialog()

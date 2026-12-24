@@ -51,6 +51,66 @@ class BoardLayoutPolicyTest {
         assertEquals(width, tile * columns + gap * (columns - 1), .01f)
     }
 
+    @Test fun windowClassificationUsesDpAndTvFeatures() {
+        assertEquals(BoardWidthClass.COMPACT, BoardDisplayProfile.classify(599f, 900f, false).widthClass)
+        assertEquals(BoardWidthClass.MEDIUM, BoardDisplayProfile.classify(600f, 960f, false).widthClass)
+        assertEquals(BoardWidthClass.EXPANDED, BoardDisplayProfile.classify(840f, 1280f, false).widthClass)
+        assertEquals(BoardWidthClass.LARGE, BoardDisplayProfile.classify(1200f, 800f, false).widthClass)
+        assertEquals(BoardWidthClass.EXTRA_LARGE, BoardDisplayProfile.classify(1600f, 900f, false).widthClass)
+        assertTrue(BoardDisplayProfile.classify(915f, 412f, false).useScrollableBoard)
+        assertFalse(BoardDisplayProfile.classify(1280f, 800f, false).useScrollableBoard)
+        assertFalse(BoardDisplayProfile.classify(960f, 540f, true).useScrollableBoard)
+        assertFalse(BoardDisplayProfile.classify(540f, 960f, true).useScrollableBoard)
+    }
+
+    @Test fun automaticLayoutFitsMeasuredSpaceAndAccessibility() {
+        assertEquals(2, BoardLayoutPolicy.columns(288f, 5, "auto", true, 16f, 1f, 3))
+        assertEquals(3, BoardLayoutPolicy.columns(328f, 5, "auto", true, 16f, 1f, 3))
+        assertEquals(4, BoardLayoutPolicy.columns(568f, 5, "auto", true, 16f, 1f, 6))
+        assertEquals(5, BoardLayoutPolicy.columns(768f, 5, "auto", true, 16f, 1f, 6))
+        assertTrue(BoardLayoutPolicy.columns(768f, 5, "auto", true, 16f, 2f, 6) < 5)
+        assertEquals(5, BoardLayoutPolicy.tvColumns(5, "auto"))
+        assertEquals(3, BoardLayoutPolicy.columns(768f, 5, "grid", true, 16f, 1f, 6))
+        assertEquals(1, BoardLayoutPolicy.columns(768f, 5, "column", true, 16f, 1f, 6))
+    }
+
+    @Test fun automaticRowsBalanceAndNeverLoseTiles() {
+        assertEquals(listOf(3, 2), BoardLayoutPolicy.balancedRowSizes(5, 3))
+        assertEquals(listOf(3, 2), BoardLayoutPolicy.balancedRowSizes(5, 4))
+        assertEquals(listOf(5), BoardLayoutPolicy.balancedRowSizes(5, 5))
+        assertEquals(listOf(2, 2, 1), BoardLayoutPolicy.balancedRowSizes(5, 2))
+        for (n in 0..6) for (max in 1..6) {
+            val rows = BoardLayoutPolicy.balancedRowSizes(n, max)
+            assertEquals(n, rows.sum())
+            assertTrue(rows.all { it in 1..max })
+        }
+    }
+
+    @Test fun automaticTabletTileHeightIsBoundedAndOptIn() {
+        val tablet = BoardDisplayProfile.classify(800f, 1280f, false)
+        val phone = BoardDisplayProfile.classify(411f, 914f, false)
+        assertEquals(175f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 1, 140f), .001f)
+        assertEquals(200f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 1, 500f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(tablet, false, 1, 140f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(tablet, true, 2, 140f), .001f)
+        assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(phone, true, 1, 140f), .001f)
+    }
+
+    @Test fun denseDefaultsRespectManualLayoutZoomAndAccessibility() {
+        val small = BoardDisplayProfile.classify(320f, 640f, false)
+        val large = BoardDisplayProfile.classify(800f, 1280f, false)
+        assertTrue(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 100, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "grid", 100, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 120, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 100, 1.5f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(large, 1100f, "auto", 100, 1f))
+        assertEquals(10, BoardLayoutPolicy.adaptiveDefault(16, 16, 10, true))
+        assertEquals(22, BoardLayoutPolicy.adaptiveDefault(22, 16, 10, true))
+        assertEquals(16, BoardLayoutPolicy.adaptiveDefault(16, 16, 10, false))
+        assertEquals(57, BoardLayoutPolicy.automaticClockSize(288f, 150))
+        assertEquals(150, BoardLayoutPolicy.automaticClockSize(900f, 150))
+    }
+
     @Test fun placementChangesPresentationOnly() {
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", false))
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", true))
