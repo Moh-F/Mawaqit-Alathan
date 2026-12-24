@@ -145,6 +145,7 @@ fun BackupDialog(onClose: () -> Unit) {
         else if (Backup.code.isNotEmpty()) save()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        Backup.picking = false
         if (uri != null) load { BackupStore.read(ctx, uri) }
     }
 
@@ -188,7 +189,8 @@ fun BackupDialog(onClose: () -> Unit) {
                         if (!allowed) Choice(BackupNames.pick) { permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
                         else if (!tv) Choice(BackupNames.pick) {
                             // some providers know no type for .json files
-                            runCatching { picker.launch(arrayOf("*/*")) }.onFailure { status = BackupNames.fromPhone.get(lang) }
+                            Backup.picking = true
+                            runCatching { picker.launch(arrayOf("*/*")) }.onFailure { Backup.picking = false; status = BackupNames.fromPhone.get(lang) }
                         }
                         Text(BackupNames.fromPhone.get(lang), fontSize = 13.sp)
                     }

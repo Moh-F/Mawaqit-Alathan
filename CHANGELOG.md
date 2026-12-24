@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+- Prayer times load again from mosque pages in mawaqit.net's new encoded format; still only the mosque's own calendar
+- The chosen language survives a restart before Android 13
+
+## 1.0.4
+- Prayer times only from the dated calendar of the mosque page; the calculated fallback (Aladhan) is gone
+
 ## 1.0.3
 - Error reports to the shared dashboard (message, stack trace, last log lines, all redacted), so problems can be seen and fixed quickly
 - Feature switches from the dashboard

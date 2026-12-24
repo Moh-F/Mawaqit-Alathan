@@ -3,6 +3,7 @@ package com.mohdev.alathan.core
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
@@ -169,12 +170,30 @@ object Settings {
         return true
     }
 
-    /** The system per-app language picker wins: mirror it into our setting without re-applying. */
+    /**
+     * Android 13+: the system per-app language picker wins, mirror it into our setting without re-applying.
+     * Older versions have no such picker, and AppCompat reads its stored language only when the activity starts:
+     * here it would look like "system" and wipe the user's choice (half English, half Arabic screen on Fire TV).
+     */
     fun syncFromSystem() {
+        if (Build.VERSION.SDK_INT < 33) return
         val cur = AppCompatDelegate.getApplicationLocales()
         val l = if (cur.isEmpty) "system" else cur[0]?.language ?: "system"
         val v = if (l == "ar" || l == "en" || l == "de") l else "system"
         set("language", v, fromSystem = true)
+    }
+
+    /** Before Android 13, once the activity is up: our setting and the language AppCompat stored must be the same. */
+    fun syncWithActivity() {
+        if (Build.VERSION.SDK_INT >= 33) return
+        val stored = AppCompatDelegate.getApplicationLocales().let { if (it.isEmpty) "system" else it[0]?.language ?: "system" }
+        val mine = str("language")
+        when {
+            stored == mine -> {}
+            // older versions of this code reset the setting to "system" at every start: take the user's real choice back
+            mine == "system" -> set("language", stored, fromSystem = true)
+            else -> applyLocale()
+        }
     }
 
     fun applyLocale() {

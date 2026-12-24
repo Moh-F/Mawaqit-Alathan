@@ -1,2 +1,2 @@
-- Error reports reach the developer dashboard (no personal data) so problems get fixed quickly
-- Feature switches from the dashboard
+- Prayer times load again from mosque pages in mawaqit's new format, only from your mosque's own calendar
+- The language you chose stays after a restart on devices older than Android 13

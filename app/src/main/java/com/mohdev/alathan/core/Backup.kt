@@ -36,6 +36,9 @@ object Backup {
     var lastPlace by mutableStateOf("")
         private set
 
+    /** The system file picker is open for a restore: an app that locks itself in the background waits for the answer. */
+    @Volatile var picking = false
+
     fun init(ctx: Context) {
         prefs = ctx.applicationContext.getSharedPreferences("backup", Context.MODE_PRIVATE)
         code = prefs.getString("code", "") ?: ""
