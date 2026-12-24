@@ -1,7 +1,7 @@
 # CLAUDE.md — Mawaqit Alathan (مواقيت الأذان)
 
 > ذاكرة المشروع لـ Claude. اقرأها كاملة قبل أي عمل، وحدّثها في نهاية كل مهمة (انظر «قاعدة التحديث» بالأسفل).
-> آخر تحديث: 2026-12-22 · نسخة الاختبار المرجعية `1.0.4-test (87)` · آخر نشاط 2026-12-22
+> آخر تحديث: 2026-12-24 · نسخة الاختبار المرجعية `1.0.4-test (92)` · آخر نشاط 2026-12-24
 > 🗺️ **المرجع الشامل لكل التطبيقات:** `Moh-F/App-Template/docs/PROJECTS_OVERVIEW.md` (المصدر الوحيد). عند أي تغيير في هذا التطبيق (إصدار، ميزة، قرار، مشكلة مفتوحة) حدّث سطره هناك أيضاً بـ PR صغير على App-Template.
 
 ## قواعد العمل الثابتة (متفق عليها مع Moh)
@@ -111,3 +111,5 @@
 - Test 90: code/tests/lint succeeded, but the fresh workflow still rejected Base64. Owner re-uploaded the same verified key using raw ASCII stdin without PowerShell pipeline encoding. Verify again with fresh CI; local signing is a parallel test path.
 
 - 2026-12-23: Owner confirmed Test 90 in-place update and visual baseline for six simulated window/device profiles. Stage 2 candidate separates compact header/ribbon from scroll content, adds visible settings focus, suppresses unconfigured weather placeholder, and adds bounded single-row tablet min-height plus viewport distribution. Unit test added; CI and visual/remote/stress acceptance pending. See docs/ADAPTIVE_UI_BASELINE.md. Test 91 signing still rejected Base64; local signing remains available.
+
+- 2026-12-24: Test 92 signed locally and visually checked across seven simulated profiles. TV dashboard/settings focus verified; remote Back failed but injected ADB Back succeeded including keyboard/editor; real remote pending. Compact ribbon clipped and viewport too small. Stage 3 candidate uses shared smaller seconds on portrait, measured horizontal compact version label, adaptive default spacing/card heights and larger tablet labels. Non-default geometry, prayer source and signing remain unchanged. Unit/visual tests and physical devices pending.

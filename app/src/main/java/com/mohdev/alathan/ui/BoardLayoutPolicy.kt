@@ -5,6 +5,19 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    /** Only compact automatic geometry at normal board zoom/font scale receives dense defaults. */
+    fun useDenseDefaults(profile: BoardDisplayProfile, viewportHeight: Float, layout: String, boardScale: Int, fontScale: Float): Boolean =
+        profile.useScrollableBoard && layout == "auto" && boardScale == 100 && fontScale <= 1.15f &&
+            (profile.widthClass == BoardWidthClass.COMPACT || viewportHeight < 900f)
+
+    /** Do not overwrite any non-default requested setting. */
+    fun adaptiveDefault(requested: Int, original: Int, adaptive: Int, enabled: Boolean): Int =
+        if (enabled && requested == original) adaptive else requested
+
+    /** Leave vertical room for the prayer cards while fitting the clock to the current width. */
+    fun automaticClockSize(width: Float, maximum: Int): Int =
+        (width * .20f).toInt().coerceIn(30, maximum.coerceAtLeast(30))
+
     fun margin(width: Float, height: Float, requested: Int, compact: Boolean): Float =
         (if (compact) 16f else requested.coerceIn(0, 200).toFloat())
             .coerceAtMost((minOf(width, height) * .14f).coerceAtLeast(0f))

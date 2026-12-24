@@ -96,6 +96,21 @@ class BoardLayoutPolicyTest {
         assertEquals(0f, BoardLayoutPolicy.automaticTileMinHeight(phone, true, 1, 140f), .001f)
     }
 
+    @Test fun denseDefaultsRespectManualLayoutZoomAndAccessibility() {
+        val small = BoardDisplayProfile.classify(320f, 640f, false)
+        val large = BoardDisplayProfile.classify(800f, 1280f, false)
+        assertTrue(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 100, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "grid", 100, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 120, 1f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(small, 520f, "auto", 100, 1.5f))
+        assertFalse(BoardLayoutPolicy.useDenseDefaults(large, 1100f, "auto", 100, 1f))
+        assertEquals(10, BoardLayoutPolicy.adaptiveDefault(16, 16, 10, true))
+        assertEquals(22, BoardLayoutPolicy.adaptiveDefault(22, 16, 10, true))
+        assertEquals(16, BoardLayoutPolicy.adaptiveDefault(16, 16, 10, false))
+        assertEquals(57, BoardLayoutPolicy.automaticClockSize(288f, 150))
+        assertEquals(150, BoardLayoutPolicy.automaticClockSize(900f, 150))
+    }
+
     @Test fun placementChangesPresentationOnly() {
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", false))
         assertFalse(BoardLayoutPolicy.occasionsAtTop("auto", true))
