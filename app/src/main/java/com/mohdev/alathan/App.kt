@@ -16,7 +16,7 @@ class App : Application() {
         Settings.init(this)
         Settings.syncFromSystem()
         Backup.init(this)
-        AppLog.onError = { Stats.reportSoon(this) }
+        Stats.init(this)   // on the main thread and before ExitReports: see there
         SilentUpdate.init(this)
         ExitReports.start(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, AppLog.exits)
     }
