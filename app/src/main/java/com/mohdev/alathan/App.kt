@@ -13,7 +13,7 @@ class App : Application() {
         AppLog.init(this)
         Settings.init(this)
         Settings.syncFromSystem()
-        AppLog.onError = { Stats.reportSoon(this) }
+        Stats.init(this)   // on the main thread and before ExitReports: see there
         ExitReports.start(this, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, AppLog.exits)
     }
 }

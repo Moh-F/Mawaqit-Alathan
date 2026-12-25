@@ -85,6 +85,16 @@ object Stats {
             .onFailure { Log.i("Alathan/stats", "report failed: ${it.message}") }
     }
 
+    /**
+     * Call it in App.onCreate, before anything that logs errors from another thread (such as [ExitReports]): it loads
+     * this object, and with it the Compose states above, on the main thread. Created by another thread while the first
+     * screen is being drawn, those states crash the app ("Reading a state that was created after the snapshot was taken").
+     */
+    fun init(ctx: Context) {
+        val app = ctx.applicationContext
+        AppLog.onError = { reportSoon(app) }
+    }
+
     /** errors are collected for a minute (one request for a burst of errors), then sent */
     @Synchronized fun reportSoon(ctx: Context) {
         if (reportJob?.isActive == true) return
