@@ -58,6 +58,7 @@ import com.mohdev.alathan.core.SilentUpdate
 import com.mohdev.alathan.core.Tri
 import com.mohdev.alathan.core.Updater
 import com.mohdev.alathan.data.PrayerRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -102,7 +103,7 @@ fun Splash(onDone: () -> Unit) {
         )
         steps.forEachIndexed { i, s ->
             label = s.name.get(lang)
-            runCatching { s.run() }.onFailure { AppLog.e("init", "step failed: ${s.name.en}", it) }
+            runCatching { s.run() }.onFailure { if (it is CancellationException) throw it; AppLog.e("init", "step failed: ${s.name.en}", it) }
             progress = (i + 1f) / steps.size
         }
         val left = 600 - (System.currentTimeMillis() - started)
