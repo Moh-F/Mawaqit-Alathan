@@ -21,12 +21,18 @@ android {
 
     defaultConfig {
         applicationId = "com.mohdev.alathan"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24          // Fire OS 6 (Android 7.1) and up
         targetSdk = 35
         versionCode = (providers.gradleProperty("versionCode").orNull ?: prop("VERSION_CODE")).toInt()
         versionName = prop("VERSION_NAME")
         buildConfigField("String", "GITHUB_OWNER", "\"${prop("GITHUB_OWNER")}\"")
         buildConfigField("String", "GITHUB_REPO", "\"${prop("GITHUB_REPO")}\"")
+        // shared dashboard of all apps (statistics, error reports, trial builds); empty DASH_URL = off
+        buildConfigField("String", "DASH_URL", "\"${providers.gradleProperty("DASH_URL").orNull ?: ""}\"")
+        buildConfigField("String", "DASH_APP", "\"${prop("GITHUB_REPO").lowercase()}\"")
+        // emulator test of the updater only (debug builds); empty = GitHub releases
+        buildConfigField("String", "UPDATE_URL", "\"${providers.gradleProperty("UPDATE_URL").orNull ?: ""}\"")
     }
 
     val storePath = signValue("storeFile", "KEYSTORE_PATH")
@@ -83,4 +89,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // scripts/test-backup.sh on emulators (.github/workflows/backup.yml)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

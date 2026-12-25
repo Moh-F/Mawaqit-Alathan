@@ -77,6 +77,7 @@ object Schema {
         FColor("textColor", gColors, Tri("لون النص", "Text color", "Textfarbe"), "#FFFFFF"),
         FColor("mutedColor", gColors, Tri("لون النص الثانوي", "Secondary text", "Sekundärtext"), "#9FBFB3"),
         FColor("accentColor", gColors, Tri("لون الصلاة القادمة", "Next prayer color", "Farbe nächstes Gebet"), "#E8C766"),
+        FColor("focusColor", gColors, Tri("لون إطار الاختيار (الريموت)", "Selection ring (remote)", "Auswahlrahmen (Fernbedienung)"), "#FFFFFF"),
         FColor("passedColor", gColors, Tri("لون الصلوات الماضية", "Passed prayers color", "Farbe vergangene Gebete"), "#6F8F83"),
 
         // System
@@ -85,9 +86,10 @@ object Schema {
         FBool("showRibbon", gSystem, Tri("شريط رقم الإصدار", "Version ribbon", "Versionsband"), true),
         FBool("burnIn", gSystem, Tri("حماية الشاشة (تحريك طفيف)", "Burn-in protection (tiny shift)", "Einbrennschutz (kleine Verschiebung)"), true),
         FBool("checkUpdates", gSystem, Tri("فحص التحديث عند التشغيل", "Check for updates on start", "Beim Start nach Updates suchen"), true),
-        FChoice("updateMode", gSystem, Tri("نمط التحديث", "Update mode", "Update-Modus"), "prompt",
-            listOf("prompt" to Tri("اسألني", "Ask me", "Nachfragen"), "auto" to Tri("نزّل تلقائياً ثم اسأل", "Auto-download, then ask", "Auto-Download, dann fragen"))),
+        FChoice("updateMode", gSystem, Tri("نمط التحديث", "Update mode", "Update-Modus"), "silent",
+            listOf("silent" to Tri("صامت، ثم شو الجديد", "Silent, then what's new", "Still, danach Neuerungen"), "prompt" to Tri("اسألني", "Ask me", "Nachfragen"))),
         FBool("lanServer", gSystem, Tri("التحكم من الهاتف وسجل الأخطاء (الشبكة المحلية)", "Phone control & log viewer (LAN)", "Handy-Steuerung & Log (LAN)"), false),
+        FBool("autoBackup", gSystem, Tri("نسخة احتياطية تلقائية كل يوم", "Automatic backup every day", "Automatische Sicherung jeden Tag"), true),
         FBool("stats", gSystem, Tri("إحصاءات مجهولة وتقارير الأخطاء (بدون بيانات شخصية)", "Anonymous statistics and error reports (no personal data)", "Anonyme Statistik und Fehlerberichte (keine persönlichen Daten)"), true),
     )
 
@@ -118,10 +120,10 @@ object Schema {
     )
 
     val presetColors: Map<String, Map<String, String>> = mapOf(
-        "emerald" to mapOf("bgColor" to "#06231B", "bg2Color" to "#0B3D2E", "cardColor" to "#FFFFFF", "textColor" to "#FFFFFF", "mutedColor" to "#9FBFB3", "accentColor" to "#E8C766", "passedColor" to "#6F8F83"),
-        "night" to mapOf("bgColor" to "#0B1020", "bg2Color" to "#1B2440", "cardColor" to "#FFFFFF", "textColor" to "#F1F5F9", "mutedColor" to "#94A3B8", "accentColor" to "#38BDF8", "passedColor" to "#64748B"),
-        "gold" to mapOf("bgColor" to "#000000", "bg2Color" to "#1A1405", "cardColor" to "#E8C766", "textColor" to "#F5E6B3", "mutedColor" to "#A8924A", "accentColor" to "#FFD54A", "passedColor" to "#7A6A33"),
-        "light" to mapOf("bgColor" to "#F8FAFC", "bg2Color" to "#E2E8F0", "cardColor" to "#0F172A", "textColor" to "#0F172A", "mutedColor" to "#475569", "accentColor" to "#047857", "passedColor" to "#94A3B8"),
+        "emerald" to mapOf("bgColor" to "#06231B", "bg2Color" to "#0B3D2E", "cardColor" to "#FFFFFF", "textColor" to "#FFFFFF", "mutedColor" to "#9FBFB3", "accentColor" to "#E8C766", "passedColor" to "#6F8F83", "focusColor" to "#FFFFFF"),
+        "night" to mapOf("bgColor" to "#0B1020", "bg2Color" to "#1B2440", "cardColor" to "#FFFFFF", "textColor" to "#F1F5F9", "mutedColor" to "#94A3B8", "accentColor" to "#38BDF8", "passedColor" to "#64748B", "focusColor" to "#FFD60A"),
+        "gold" to mapOf("bgColor" to "#000000", "bg2Color" to "#1A1405", "cardColor" to "#E8C766", "textColor" to "#F5E6B3", "mutedColor" to "#A8924A", "accentColor" to "#FFD54A", "passedColor" to "#7A6A33", "focusColor" to "#FFFFFF"),
+        "light" to mapOf("bgColor" to "#F8FAFC", "bg2Color" to "#E2E8F0", "cardColor" to "#0F172A", "textColor" to "#0F172A", "mutedColor" to "#475569", "accentColor" to "#047857", "passedColor" to "#94A3B8", "focusColor" to "#EA580C"),
     )
 }
 
