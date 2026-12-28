@@ -108,12 +108,27 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
     var group by remember { mutableStateOf<Tri?>(null) }
     val systemGroup = Schema.fields.last().group
     val groups = Schema.fields.map { it.group }.distinct()
+    val categoryState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var lastCategory by remember { mutableStateOf<Tri?>(null) }
+    val returnIndex = groups.indexOfFirst { it == lastCategory }.coerceAtLeast(0)
     BackHandler(group != null) { group = null }
-    LaunchedEffect(group) { runCatching { first.requestFocus() } }
+    LaunchedEffect(group) {
+        if (group == null) {
+            androidx.compose.runtime.withFrameNanos { }
+            val layout = categoryState.layoutInfo
+            val row = layout.visibleItemsInfo.firstOrNull { it.index == returnIndex }
+            if (row == null || row.offset < layout.viewportStartOffset ||
+                row.offset + row.size > layout.viewportEndOffset) {
+                categoryState.scrollToItem(returnIndex)
+            }
+        }
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
 
     val rows = buildList<Item> {
         if (group == null) {
-            groups.forEach { category -> add(Item.Action(category) { group = category }) }
+            groups.forEach { category -> add(Item.Action(category) { lastCategory = category; group = category }) }
             add(Item.Action(Names.close) { AppState.settingsOpen = false })
         }
         var firstDone = false
@@ -175,13 +190,13 @@ fun SettingsPanel(modifier: Modifier = Modifier) {
         if (status.isNotEmpty()) Text(status, color = Acc, fontSize = 14.sp)
         Spacer(Modifier.size(8.dp))
         androidx.compose.runtime.key(group) {
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), state = if (group == null) categoryState else androidx.compose.foundation.lazy.rememberLazyListState(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rows.size) { index ->
                 val item = rows[index]
                 when (item) {
                     is Item.Header -> Text(item.text, color = Acc, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
                     is Item.Info -> Text(item.text, color = Mut, fontSize = 13.sp)
-                    is Item.Action -> ActionRow(item.label.get(lang), item.run, if (group == null && index == 0) Modifier.focusRequester(first) else Modifier)
+                    is Item.Action -> ActionRow(item.label.get(lang), item.run, if (group == null && index == returnIndex) Modifier.focusRequester(first) else Modifier)
                     is Item.FieldItem -> FieldRow(item.f, lang, if (item.first) Modifier.focusRequester(first) else Modifier)
                 }
             }
