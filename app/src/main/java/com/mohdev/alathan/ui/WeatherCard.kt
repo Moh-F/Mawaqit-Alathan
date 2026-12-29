@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.mohdev.alathan.core.Fmt
 import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.core.Tri
+import com.mohdev.alathan.data.WeatherCache
 import com.mohdev.alathan.data.WeatherData
 import com.mohdev.alathan.data.WeatherFailure
 import com.mohdev.alathan.data.WeatherLocation
@@ -38,19 +39,31 @@ internal data class WeatherUi(val data: WeatherData? = null, val failure: Weathe
 /** Weather is opt-in. Changing or disabling the location immediately discards old city data. */
 @Composable
 internal fun rememberWeather(lang: String): WeatherUi? {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val enabled = Settings.bool("showWeather")
     val place = Settings.str("weatherLocation").trim()
     val settingsOpen = AppState.settingsOpen
     var state by remember(enabled, place, lang) { mutableStateOf(WeatherUi(empty = place.isEmpty())) }
     var location by remember(enabled, place, lang) { mutableStateOf<WeatherLocation?>(null) }
     LaunchedEffect(enabled, place, lang, settingsOpen) {
-        if (!enabled || place.isBlank() || settingsOpen) return@LaunchedEffect
+        if (!enabled || place.isBlank()) {
+            WeatherCache.access(context, "", lang)
+            return@LaunchedEffect
+        }
+        if (state.data == null) {
+            WeatherCache.access(context, place, lang)?.let {
+                state = WeatherUi(data = it, failure = WeatherFailure.UNAVAILABLE)
+            }
+        }
+        if (settingsOpen) return@LaunchedEffect
         // LAN edits may arrive in quick succession; only the settled value should be queried.
         delay(1000)
         while (true) {
             try {
                 val resolved = location ?: WeatherRepository.resolve(place, lang).also { location = it }
-                state = WeatherUi(data = WeatherRepository.forecast(resolved))
+                val fresh = WeatherRepository.snapshot(resolved)
+                state = WeatherUi(data = fresh.first)
+                WeatherCache.access(context, place, lang, fresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: WeatherLocationException) {

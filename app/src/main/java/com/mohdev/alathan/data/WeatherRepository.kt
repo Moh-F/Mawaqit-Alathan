@@ -145,12 +145,15 @@ internal object WeatherRepository {
         coordinates(input) ?: selectLocation(getJson(geocodingUrl(input, lang)), input)
     }
 
-    suspend fun forecast(location: WeatherLocation): WeatherData = withContext(Dispatchers.IO) {
+    suspend fun forecast(location: WeatherLocation): WeatherData = snapshot(location).first
+
+    suspend fun snapshot(location: WeatherLocation): Pair<WeatherData, JSONObject> = withContext(Dispatchers.IO) {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}" +
             "&current=temperature_2m,relative_humidity_2m,weather_code,apparent_temperature,wind_speed_10m,is_day" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
             "&temperature_unit=celsius&wind_speed_unit=kmh&timezone=auto&forecast_days=3"
-        parseForecast(getJson(url), location, System.currentTimeMillis())
+        val raw = getJson(url)
+        parseForecast(raw, location, System.currentTimeMillis()) to raw
     }
 
     // Fixed HTTPS endpoints, bounded responses, no redirects and no logging of location.
