@@ -74,7 +74,7 @@ internal fun rememberWeather(lang: String): WeatherUi? {
                 }
                 state = WeatherUi(data = cached, failure = WeatherFailure.UNAVAILABLE)
             }
-            delay(WeatherRepository.REFRESH_MS)
+            delay(if (state.failure == WeatherFailure.UNAVAILABLE) 60_000L else WeatherRepository.REFRESH_MS)
         }
     }
     return if (enabled) state else null

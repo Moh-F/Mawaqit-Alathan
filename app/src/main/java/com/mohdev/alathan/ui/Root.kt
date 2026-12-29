@@ -95,13 +95,12 @@ fun Splash(onDone: () -> Unit) {
                 AppState.day = PrayerRepository.loadCache(ctx, PrayerRepository.today(), mosque)
                 AppState.tomorrow = PrayerRepository.loadCache(ctx, PrayerRepository.tomorrow(), mosque)
             },
-            Step(Names.updateStep) {
-                if (Settings.bool("checkUpdates")) {
-                    withTimeoutOrNull(3500) { Updater.check(ctx) }?.let { AppState.update = it }
-                }
-            },
             Step(Names.timesStep) {
-                withTimeoutOrNull(12_000) { AppState.refreshTimes(ctx) }
+                // AppContent refreshes stale rows. Never hold a valid dashboard behind HTTP.
+                val url = Settings.str("mosqueUrl").trim()
+                if (com.mohdev.alathan.data.DatedPrayerRows.match(AppState.day, url, System.currentTimeMillis()) == null) {
+                    withTimeoutOrNull(12_000) { AppState.refreshTimes(ctx, url) }
+                }
             },
         )
         steps.forEachIndexed { i, s ->
@@ -140,6 +139,17 @@ fun Splash(onDone: () -> Unit) {
 @Composable
 fun AppContent() {
     val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        if (Settings.bool("checkUpdates")) {
+            try {
+                withTimeoutOrNull(3500) { Updater.check(ctx) }?.let { AppState.update = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.e("init", "Update check failed", e)
+            }
+        }
+    }
     val lan = Settings.bool("lanServer")
     LaunchedEffect(lan) {
         if (lan) LanServer.start(ctx) else if (LanServer.running) LanServer.stop()
