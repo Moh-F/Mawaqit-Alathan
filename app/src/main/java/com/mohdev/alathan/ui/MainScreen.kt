@@ -415,7 +415,17 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         val clockSize = minOf(Settings.int("clockSize"), (maxHeight.value * .27f).toInt().coerceAtLeast(30))
         val columns = BoardLayoutPolicy.tvColumns(visible.size, Settings.str("layout"))
         val rowCount = ((visible.size + columns - 1) / columns).coerceAtLeast(1)
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // Keep the original proportional layout at the default settings.
+        val requestedGap = Settings.int("headerGap")
+        val afterClock = if (requestedGap == 24) gap else
+            (if (requestedGap < 24) gap.value * requestedGap / 24f
+             else gap.value + (requestedGap - 24)).coerceIn(0f, maxHeight.value * .08f).dp
+        val requestedHeight = Settings.int("cardHeight")
+        val cardsModifier = Modifier.fillMaxWidth()
+        val cardsHeight = (requestedHeight.toFloat() * rowCount + compactGap.value * (rowCount - 1))
+            .coerceIn(maxHeight.value * (if (rowCount > 2) .36f else if (rowCount == 2) .25f else .15f),
+                maxHeight.value * (if (rowCount > 2) .52f else .38f)).dp
+        Column(Modifier.fillMaxSize()) {
             // Brand in the reading-direction corner, device + connection exactly centered.
             val warning = prayerStatus == PrayerTimesStatus.SAVED
             val showDevice = Settings.bool("showDeviceName")
@@ -454,8 +464,10 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                             .background(Color(0xD8291411), shape).padding(horizontal = gap))
                 }
             }
+            Spacer(Modifier.height(gap))
             if (topOccasions && (occasions.isNotEmpty() || reminder != null)) {
                 TvOccasionsRow(occasions, reminder, now, lang, labelSize, titleSize, gap, Modifier.fillMaxWidth().weight(.11f))
+                Spacer(Modifier.height(gap))
             }
 
             // Physically fixed side zones even under Arabic RTL. The clock is one LTR text run.
@@ -520,7 +532,10 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
             }
 
             if (visible.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().weight(if (rowCount > 2) .46f else .25f), verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                Spacer(Modifier.height(afterClock))
+                val cards = if (requestedHeight > 0) cardsModifier.height(cardsHeight)
+                    else cardsModifier.weight(if (rowCount > 2) .46f else .25f)
+                Column(cards, verticalArrangement = Arrangement.spacedBy(compactGap)) {
                     visible.chunked(columns).forEach { group ->
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             group.forEach { (index, prayer) ->
@@ -549,6 +564,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                 }
             }
             if (!topOccasions && (occasions.isNotEmpty() || reminder != null)) {
+                Spacer(Modifier.height(gap))
                 TvOccasionsRow(occasions, reminder, now, lang, labelSize, titleSize, gap, Modifier.fillMaxWidth().weight(.11f))
             }
         }
