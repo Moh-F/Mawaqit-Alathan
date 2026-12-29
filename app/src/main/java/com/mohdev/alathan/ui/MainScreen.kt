@@ -484,6 +484,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                                 val moonText = if (Settings.bool("showMoon")) "$glyph ${Fmt.digits("${(moon.illumination * 100).toInt()}%", arabic)}" else ""
                                 val hijri = if (Settings.bool("showHijri")) LocalMosqueHijriLine.current else ""
                                 FitBoardText(listOf(hijri, moonText).filter { it.isNotBlank() }.joinToString("  ·  "), accent, dateSize,
+                                    moonGlyph = glyph.takeIf { moonText.isNotEmpty() },
                                     modifier = Modifier.weight(.14f).fillMaxWidth())
                             }
                             if (showNext && next != null && target != null) {
