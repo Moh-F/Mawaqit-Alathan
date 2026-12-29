@@ -220,3 +220,45 @@ internal fun TvWeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now:
         FitBoardText("Open-Meteo · GeoNames", muted, (labelSize * .72f).toInt().coerceAtLeast(9), modifier = Modifier.weight(.06f).fillMaxWidth())
     }
 }
+
+
+@Composable
+internal fun TvWeatherStrip(state: WeatherUi, lang: String, arabic: Boolean, now: Long, labelSize: Int,
+    surface: Color, modifier: Modifier = Modifier) {
+    val ink = boardTextColor("textColor")
+    val muted = boardTextColor("mutedColor")
+    val accent = boardTextColor("accentColor")
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 32).dp)
+    val data = state.data?.takeIf { now - it.fetchedAt in -60_000L..WeatherRepository.MAX_STALE_MS }
+    fun tr(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
+    fun digits(value: String) = Fmt.digits(value, arabic)
+    Row(modifier.background(surface, shape).border(1.dp, muted.copy(alpha = .23f), shape)
+        .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (data == null) {
+            FitBoardText(if (state.failure != null) tr("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
+                else tr("جارٍ تحميل الطقس", "Loading weather", "Wetter wird geladen"), muted, labelSize, modifier = Modifier.fillMaxSize())
+        } else {
+            val (icon, description) = conditions(data.code, data.isDay)
+            val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
+            Column(Modifier.weight(2f).fillMaxHeight()) {
+                FitBoardText(data.location.label, accent, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText(digits("$icon  ${data.temperature.roundToInt()}°C · ${description.get(lang)}"), ink, labelSize + 3, FontWeight.Bold, modifier = Modifier.weight(1f))
+            }
+            Column(Modifier.weight(2f).fillMaxHeight()) {
+                FitBoardText(digits("${tr("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tr("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"), ink, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText(digits("${tr("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tr("كم/س", "km/h", "km/h")}"), muted, labelSize, modifier = Modifier.weight(1f))
+            }
+            weatherDays(data, now).take(3).forEach { day ->
+                Column(Modifier.weight(1.2f).fillMaxHeight()) {
+                    FitBoardText(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), accent, labelSize, modifier = Modifier.weight(1f))
+                    val rain = day.rain?.let { " ☔ $it%" }.orEmpty()
+                    FitBoardText(digits("${conditions(day.code, true).first} ↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°$rain"), ink, labelSize, modifier = Modifier.weight(1f))
+                }
+            }
+            Column(Modifier.weight(1.6f).fillMaxHeight()) {
+                FitBoardText(updated, if (stale) accent else muted, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText("Open-Meteo · GeoNames", muted, labelSize - 2, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}

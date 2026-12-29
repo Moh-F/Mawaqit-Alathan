@@ -416,6 +416,13 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
         val columns = BoardLayoutPolicy.tvColumns(visible.size, Settings.str("layout"))
         val rowCount = ((visible.size + columns - 1) / columns).coerceAtLeast(1)
         // Keep the original proportional layout at the default settings.
+        val sunHeader = Settings.str("sunrisePosition") == "header" && (sunrise != null || jumua != null)
+        val lowerWeather = weather != null && Settings.str("weatherPosition") == "bottom"
+        val clockAlign = when (Settings.str("headerAlign")) {
+            "start" -> if (lang == "ar") TextAlign.Right else TextAlign.Left
+            "end" -> if (lang == "ar") TextAlign.Left else TextAlign.Right
+            else -> TextAlign.Center
+        }
         val requestedGap = Settings.int("headerGap")
         val afterClock = if (requestedGap == 24) gap else
             (if (requestedGap < 24) gap.value * requestedGap / 24f
@@ -470,12 +477,19 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                 Spacer(Modifier.height(gap))
             }
 
+            if (sunHeader) {
+                Row(Modifier.fillMaxWidth().weight(.095f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    sunrise?.let { TvValueCard(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), labelSize, titleSize, Modifier.weight(1f).fillMaxHeight(), ink) }
+                    jumua?.let { TvValueCard(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic), labelSize, titleSize, Modifier.weight(1f).fillMaxHeight(), ink) }
+                }
+                Spacer(Modifier.height(gap))
+            }
             // Physically fixed side zones even under Arabic RTL. The clock is one LTR text run.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().weight(if (rowCount > 2) .31f else .52f),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(.24f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        if (weather != null) {
+                        if (weather != null && !lowerWeather) {
                             CompositionLocalProvider(LocalLayoutDirection provides if (lang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                 TvWeatherCard(weather, lang, arabic, now, labelSize, titleSize, surface, Modifier.fillMaxSize())
                             }
@@ -485,7 +499,7 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                         verticalArrangement = Arrangement.spacedBy(compactGap)) {
                         if (Settings.bool("showClock")) {
                             FitBoardText(clock, ink, clockSize, FontWeight.Bold, FontFamily.Monospace,
-                                modifier = Modifier.weight(if (showNext) .46f else .62f).fillMaxWidth(), smallTail = clockTail)
+                                modifier = Modifier.weight(if (showNext) .46f else .62f).fillMaxWidth(), smallTail = clockTail, textAlign = clockAlign)
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides if (lang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                             FitBoardText(dateLine(now, lang, arabic), ink.copy(alpha = .88f), dateSize,
@@ -519,11 +533,11 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                         Column(Modifier.weight(.24f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Spacer(Modifier.weight(.15f))
-                            if (sunrise != null && Settings.str("sunrisePosition") != "cards") {
+                            if (!sunHeader && sunrise != null && Settings.str("sunrisePosition") != "cards") {
                                 TvValueCard(Names.sunrise.get(lang), Fmt.time(sunrise, h24, lang, arabic), labelSize, titleSize + 4,
                                     Modifier.weight(.35f).fillMaxWidth(.82f), ink)
                             }
-                            if (jumua != null) TvValueCard(Names.jumua.get(lang), Fmt.time(jumua, h24, lang, arabic), labelSize, titleSize + 4,
+                            if (!sunHeader && jumua != null) TvValueCard(Names.jumua.get(lang), Fmt.time(jumua, h24, lang, arabic), labelSize, titleSize + 4,
                                 Modifier.weight(.35f).fillMaxWidth(.82f), ink)
                             Spacer(Modifier.weight(.15f))
                         }
@@ -562,6 +576,10 @@ private fun WideBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean, mo
                         }
                     }
                 }
+            }
+            if (lowerWeather && weather != null) {
+                Spacer(Modifier.height(gap))
+                TvWeatherStrip(weather, lang, arabic, now, labelSize, surface, Modifier.fillMaxWidth().weight(.17f))
             }
             if (!topOccasions && (occasions.isNotEmpty() || reminder != null)) {
                 Spacer(Modifier.height(gap))

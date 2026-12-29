@@ -1,0 +1,81 @@
+المحتوى	رابط المسجد على mawaqit.net	mosqueUrl	Text					
+المحتوى	إظهار الثواني	showSeconds	Bool	true				
+المحتوى	إظهار الساعة	showClock	Bool	true				
+المحتوى	إظهار مرحلة القمر التقريبية	showMoon	Bool	true				
+المحتوى	إظهار مؤشر أونلاين عند تحديث المواقيت	showTimesStatus	Bool	false				
+المحتوى	عرض طراز الجهاز محلياً	showDeviceName	Bool	false				
+المحتوى	إظهار التاريخ الهجري	showHijri	Bool	true				
+المحتوى	إظهار الشروق	showSunrise	Bool	true				
+المحتوى	إظهار الإقامة	showIqama	Bool	true				
+المحتوى	إظهار العد التنازلي	showCountdown	Bool	true				
+المحتوى	نظام 24 ساعة	hour24	Bool	true				
+المحتوى	شكل التاريخ الميلادي	gregorianDateFormat	Choice	alternating				
+المحتوى	شكل الأرقام	digits	Choice	western				
+المحتوى	سُمك الخط	fontWeight	Choice	medium				
+الطقس	إظهار الطقس (يرسل الموقع المدخل إلى Open-Meteo)	showWeather	Bool	false				
+الطقس	المدينة، رمز الدولة (مثال: Berlin, DE) أو خط العرض، خط الطول	weatherLocation	Text					
+خلفيات الصور	إظهار خلفية صور (بديل محلي عند تعذّر الاتصال)	photoEnabled	Bool	false				
+خلفيات الصور	مصدر الصور	photoSource	Choice	nature				
+خلفيات الصور	حتى 10 روابط صور HTTPS عامة، مفصولة بمسافة	photoLinks	Text					
+خلفيات الصور	تبديل الصورة كل	photoMinutes	Int	30	5	720	5	min
+خلفيات الصور	تعتيم الصورة	photoDim	Int	55	35	85	5	%
+المناسبات والعدّادات	إظهار شريط المناسبات والعدّادات	showOccasionStrip	Bool	true				
+المناسبات والعدّادات	رمضان	occasion_ramadan	Bool	true				
+المناسبات والعدّادات	عيد الفطر	occasion_fitr	Bool	true				
+المناسبات والعدّادات	عيد الأضحى	occasion_adha	Bool	true				
+المناسبات والعدّادات	العشر من ذي الحجة	occasion_dhul10	Bool	true				
+المناسبات والعدّادات	يوم عرفة	occasion_arafah	Bool	true				
+المناسبات والعدّادات	رأس السنة الهجرية	occasion_hijriNewYear	Bool	true				
+المناسبات والعدّادات	عاشوراء	occasion_ashura	Bool	true				
+المناسبات والعدّادات	العشر الأواخر من رمضان	occasion_last10	Bool	true				
+المناسبات والعدّادات	الأيام البيض	occasion_whiteDays	Bool	true				
+المناسبات والعدّادات	عدّاد الفجر	showFajrCounter	Bool	true				
+المناسبات والعدّادات	عدّاد المغرب	showMaghribCounter	Bool	true				
+المناسبات والعدّادات	عدادا الفجر والمغرب في رمضان فقط	prayerCountersRamadanOnly	Bool	true				
+المناسبات والعدّادات	إظهار المناسبات القريبة قبلها بـ	occasionWindow	Int	10	1	60	1	d
+المناسبات والعدّادات	تصحيح التقويم الهجري التقديري	hijriCorrection	Choice	auto				
+المناسبات والعدّادات	وضع عرض عدّاد الصيام	ramadanMode	Choice	auto				
+المناسبات والعدّادات	المناسبات الخاصة (بتوقيت الجهاز)	personalOccasions	Events					
+المناسبات والعدّادات	التذكير على الشاشة مساء اليوم السابق	eveningReminders	Bool	true				
+المناسبات والعدّادات	تذكير بالمناسبات الخاصة	remindPersonalOccasions	Bool	true				
+المناسبات والعدّادات	تذكير مساء الأحد والأربعاء	remindMondayThursday	Bool	false				
+التخطيط والمسافات	تكبير واجهة العرض	boardScale	Int	100	60	160	5	%
+التخطيط والمسافات	موضع الشروق والجمعة	sunrisePosition	Choice	clock				
+التخطيط والمسافات	موضع الطقس	weatherPosition	Choice	clock				
+التخطيط والمسافات	موضع المناسبات	occasionPosition	Choice	auto				
+التخطيط والمسافات	شكل العرض	layout	Choice	auto				
+التخطيط والمسافات	محاذاة الساعة	headerAlign	Choice	center				
+التخطيط والمسافات	هامش الشاشة (Overscan)	screenPad	Int	48	0	200	4	dp
+التخطيط والمسافات	مسافة بعد الساعة	headerGap	Int	24	0	160	4	dp
+التخطيط والمسافات	المسافة بين البطاقات	cardGap	Int	16	0	80	2	dp
+التخطيط والمسافات	حشوة البطاقة	cardPad	Int	20	0	80	2	dp
+التخطيط والمسافات	استدارة الزوايا	corner	Int	24	0	80	2	dp
+التخطيط والمسافات	ارتفاع البطاقة (0 = تلقائي)	cardHeight	Int	0	0	500	10	dp
+أحجام الخطوط	خط النصوص	boardFont	Choice	tajawal				
+أحجام الخطوط	خط الأوقات والأرقام	numberFont	Choice	tajawal				
+أحجام الخطوط	حجم القمر	moonScale	Int	100	40	250	10	%
+أحجام الخطوط	توهج القمر	moonGlow	Int	45	0	100	5	%
+أحجام الخطوط	حجم الساعة	clockSize	Int	180	30	320	4	sp
+أحجام الخطوط	حجم التاريخ	dateSize	Int	32	12	90	2	sp
+أحجام الخطوط	حجم العد التنازلي	countdownSize	Int	48	12	140	2	sp
+أحجام الخطوط	حجم اسم الصلاة	nameSize	Int	34	12	120	2	sp
+أحجام الخطوط	حجم وقت الصلاة	timeSize	Int	56	14	180	2	sp
+أحجام الخطوط	حجم الإقامة	iqamaSize	Int	20	10	90	2	sp
+الألوان	نمط جاهز (يغيّر الألوان)	preset	Choice	oasis				
+الألوان	لون الخلفية 1	bgColor	Color	#081923				
+الألوان	لون الخلفية 2	bg2Color	Color	#16333E				
+الألوان	تدرّج الخلفية	bgGradient	Bool	true				
+الألوان	خلفية متغيرة حسب أوقات المسجد	dynamicSky	Bool	false				
+الألوان	لون البطاقة	cardColor	Color	#FFFFFF				
+الألوان	شفافية البطاقة	cardOpacity	Int	12	0	100	2	%
+الألوان	لون النص	textColor	Color	#FFFFFF				
+الألوان	لون النص الثانوي	mutedColor	Color	#B1C4CC				
+الألوان	لون الصلاة القادمة	accentColor	Color	#EACD90				
+الألوان	لون الصلوات الماضية	passedColor	Color	#879FA9				
+النظام	اللغة	language	Choice	system				
+النظام	شريط رقم الإصدار	showRibbon	Bool	true				
+النظام	حماية الشاشة (تحريك الزخرفة فقط)	burnIn	Bool	true				
+النظام	فحص التحديث عند التشغيل	checkUpdates	Bool	true				
+النظام	نمط التحديث	updateMode	Choice	prompt				
+النظام	التحكم من الهاتف وسجل الأخطاء (الشبكة المحلية)	lanServer	Bool	false				
+النظام	إحصاءات مجهولة وتقارير الأخطاء (بدون بيانات شخصية)	stats	Bool	true				

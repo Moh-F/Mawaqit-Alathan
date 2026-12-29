@@ -1,0 +1,9 @@
+# FA Device Lab
+From this directory use JDK 17+ with a compiler. For any trusted Android Gradle checkout run
+`java Run.java gradle /path/to/checkout`. The wrapper runs testDebugUnitTest, lintDebug and assembleDebug with build caching and parallel execution where supported. Override these defaults by listing task names after the path, e.g. `java Run.java gradle ../MyProject testDemoDebugUnitTest lintDemoDebug`. Device tasks such as connectedDebugAndroidTest are opt-in and may target all connected devices. Gradle writes native reports plus build/reports/fa-lab/last-run.txt. In CI use a trusted checkout, configured SDK and a compatible JDK.
+
+## Mawaqit Alathan TV test profile
+Use ordinary Windows PowerShell, Android Studio JBR, Android SDK, Arabic 1920x1080 FA-Fast-TV-API34 emulator-5554, package com.mohdev.alathan.test build 119, default layout, colors, fonts, visible prayer times and iqama, live weather and Ramadan counter. Open the dashboard. Run
+`& "$env:ProgramFiles\Android\Android Studio\jbr\bin\java.exe" .\Run.java`
+The source checkout requires an installed build. The packaged version includes Update.java and build.zip for 118 to 119 using your local test key only. Never commit signing keys.
+One instrument session covers connectivity, focus, toggles, layout choices, spacing, inventory, cancel, fonts, clock and moon. To rerun only one group append Positions, Spacing, Inventory, Drafts, Fonts, Clock or Moon. First use builds the probe. Later runs reuse the cached APK. Keep the remote idle. Temporary changes are restored and preferences compared on normal completion. On interruption inspect the last ORIGINAL/SAVED and restore manually. Review the report ZIP locally before sharing because screenshots include location. REVIEW or ERROR returns a nonzero exit. Separate procedures are required for firewall isolation, cold restart, date changes and real audio. The TV selectors only apply to this app.
