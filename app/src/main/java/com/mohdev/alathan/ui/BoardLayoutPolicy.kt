@@ -5,6 +5,8 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    fun tightTiles(width: Float, dense: Boolean): Boolean = dense && width < 320f
+
     // Reserve the first viewport for prayers on narrow or short scrolling windows.
     fun prayersFirst(profile: BoardDisplayProfile, height: Float, layout: String): Boolean =
         layout == "auto" && profile.useScrollableBoard &&

@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun smallTilesUseAvailableWidthAndRespectManualLayout() {
+        assertTrue(BoardLayoutPolicy.tightTiles(288f, true))
+        assertFalse(BoardLayoutPolicy.tightTiles(320f, true))
+        assertFalse(BoardLayoutPolicy.tightTiles(288f, false))
+    }
+
     @Test fun prayerPriorityIsLimitedToAutomaticScrollingBoards() {
         for ((w, h) in listOf(320f to 640f, 360f to 800f, 412f to 892f, 600f to 960f, 960f to 420f)) {
             val window = BoardDisplayProfile.classify(w, h, false)

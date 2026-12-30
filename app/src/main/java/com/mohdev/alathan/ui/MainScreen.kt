@@ -352,13 +352,13 @@ private fun TimesStatusBadge(message: String, warning: Boolean) {
 }
 
 @Composable
-private fun SunFridayRow(sunrise: String?, jumua: String?, lang: String, arabic: Boolean, h24: Boolean) {
+private fun SunFridayRow(sunrise: String?, jumua: String?, lang: String, arabic: Boolean, h24: Boolean, markToday: Boolean = false) {
     if (sunrise == null && jumua == null) return
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val tablet = maxWidth >= 568.dp
         Row(Modifier.widthIn(max = if (tablet) 540.dp else 400.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            sunrise?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet) }
+            sunrise?.let { InfoPill(if (markToday) Tri("شروق اليوم", "Sunrise today", "Sonnenaufgang heute").get(lang) else Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet) }
             jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet) }
         }
     }
@@ -367,7 +367,7 @@ private fun SunFridayRow(sunrise: String?, jumua: String?, lang: String, arabic:
 /** Side zones on a TV, a non-overlapping stacked arrangement in narrow or zoomed windows. */
 @Composable
 private fun ClockWithPills(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean,
-    adjustment: Int, sunrise: String?, jumua: String?) {
+    adjustment: Int, sunrise: String?, jumua: String?, markToday: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (!compact && maxWidth >= 620.dp && (sunrise != null || jumua != null)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -378,7 +378,7 @@ private fun ClockWithPills(now: Long, lang: String, arabic: Boolean, h24: Boolea
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ClockBlock(now, lang, arabic, h24, compact, adjustment)
-                SunFridayRow(sunrise, jumua, lang, arabic, h24)
+                SunFridayRow(sunrise, jumua, lang, arabic, h24, markToday)
             }
         }
     }
@@ -639,7 +639,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
             Spacer(Modifier.height(8.dp))
         }
-        if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
+        if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24, tomorrow)
         if (reminder != null) {
             Spacer(Modifier.height(8.dp))
             EveningReminderBanner(reminder, lang)
@@ -649,7 +649,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
         }
         Spacer(Modifier.height(8.dp))
-        ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" })
+        ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow)
         if (weatherWithClock && weather != null) {
             Spacer(Modifier.height(12.dp))
             WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
@@ -780,7 +780,8 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
     if (visible.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val availableWidth = maxWidth.value
-        val gap = BoardLayoutPolicy.gap(BoardLayoutPolicy.adaptiveDefault(Settings.int("cardGap"), 16, 10, denseDefaults), availableWidth)
+        val tight = BoardLayoutPolicy.tightTiles(availableWidth, denseDefaults)
+        val gap = BoardLayoutPolicy.gap(BoardLayoutPolicy.adaptiveDefault(Settings.int("cardGap"), 16, if (tight) 6 else 10, denseDefaults), availableWidth)
         val layout = Settings.str("layout")
         val columns = BoardLayoutPolicy.columns(availableWidth, visible.size, layout, compact, gap, LocalDensity.current.fontScale, profile.autoMaxColumns)
         val automatic = layout == "auto"
@@ -792,10 +793,12 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
         } else visible.chunked(columns)
         val reserveIqama = Settings.bool("showIqama") && visible.any { it.value.iqama != null }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap.dp)) {
+            if (tomorrow) Text(Tri("مواقيت الغد", "Tomorrow’s times", "Gebetszeiten morgen").get(lang),
+                color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             rows.forEach { row ->
                 val rowColumns = if (automatic) row.size else columns
                 val tileWidth = BoardLayoutPolicy.tileWidth(availableWidth, rowColumns, gap)
-                val padding = BoardLayoutPolicy.tilePadding(tileWidth, BoardLayoutPolicy.adaptiveDefault(Settings.int("cardPad"), 20, 12, denseDefaults)).dp
+                val padding = BoardLayoutPolicy.tilePadding(tileWidth, BoardLayoutPolicy.adaptiveDefault(Settings.int("cardPad"), 20, if (tight) 6 else 12, denseDefaults)).dp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
                     row.forEach { (index, prayer) ->
                         val state = when {
@@ -807,7 +810,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
                         }
                         val minHeight = if (Settings.int("cardHeight") > 0) Settings.int("cardHeight").toFloat()
                             else BoardLayoutPolicy.automaticTileMinHeight(profile, automatic, rows.size, tileWidth)
-                        PrayerTile(prayer, state, lang, arabic, h24, padding, reserveIqama, minHeight.dp, denseDefaults)
+                        PrayerTile(prayer, state, lang, arabic, h24, padding, reserveIqama, minHeight.dp, denseDefaults, tight)
                     }
                     repeat(rowColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -817,7 +820,7 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 }
 
 @Composable
-private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean, minHeight: androidx.compose.ui.unit.Dp, denseDefaults: Boolean) {
+private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean, minHeight: androidx.compose.ui.unit.Dp, denseDefaults: Boolean, tight: Boolean) {
     val shape = RoundedCornerShape(Settings.int("corner").dp)
     val alpha = if (state == TileState.PAST) .75f else 1f
     val background = if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
@@ -826,13 +829,13 @@ private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, 
     Column(Modifier.weight(1f).heightIn(min = minHeight).clip(shape).background(background)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)
         .padding(padding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        FitBoardText(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, nameColor.copy(alpha = alpha), BoardLayoutPolicy.adaptiveDefault(Settings.int("nameSize"), 34, 30, denseDefaults), FontWeight.Bold)
+        FitBoardText(Names.prayer[prayer.id]?.get(lang) ?: prayer.id, nameColor.copy(alpha = alpha), BoardLayoutPolicy.adaptiveDefault(Settings.int("nameSize"), 34, if (tight) 23 else 30, denseDefaults), FontWeight.Bold)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             FitBoardText(Fmt.time(prayer.time, h24, lang, arabic), boardTextColor("textColor").copy(alpha = alpha),
-                BoardLayoutPolicy.adaptiveDefault(Settings.int("timeSize"), 56, 48, denseDefaults), textWeight, numberFont())
+                BoardLayoutPolicy.adaptiveDefault(Settings.int("timeSize"), 56, if (tight) 36 else 48, denseDefaults), textWeight, numberFont())
         }
         if (reserveIqama) FitBoardText(
             prayer.iqama?.let { Names.iqama.get(lang) + " " + Fmt.time(it, h24, lang, arabic) } ?: " ",
-            boardTextColor("mutedColor").copy(alpha = .85f), BoardLayoutPolicy.adaptiveDefault(Settings.int("iqamaSize"), 20, 18, denseDefaults))
+            boardTextColor("mutedColor").copy(alpha = .85f), BoardLayoutPolicy.adaptiveDefault(Settings.int("iqamaSize"), 20, if (tight) 16 else 18, denseDefaults))
     }
 }
