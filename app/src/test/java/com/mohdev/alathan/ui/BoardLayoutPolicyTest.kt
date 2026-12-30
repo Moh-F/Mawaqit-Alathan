@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun splitOnlyWhenBothHandheldPanelsFit() {
+        val wide = BoardDisplayProfile.classify(960f, 450f, false)
+        assertTrue(BoardLayoutPolicy.splitBoard(wide, 928f, "auto", 1f))
+        assertFalse(BoardLayoutPolicy.splitBoard(wide, 759f, "auto", 1f))
+        assertFalse(BoardLayoutPolicy.splitBoard(wide, 928f, "grid", 1f))
+        assertFalse(BoardLayoutPolicy.splitBoard(wide, 928f, "auto", 1.4f))
+        assertFalse(BoardLayoutPolicy.splitBoard(wide.copy(isTelevision = true), 928f, "auto", 1f))
+        val tablet = BoardDisplayProfile.classify(800f, 1280f, false)
+        assertTrue(BoardLayoutPolicy.prayersFirst(tablet, 1120f, "auto"))
+        assertFalse(BoardLayoutPolicy.splitBoard(tablet, 768f, "auto", 1f))
+    }
+
     @Test fun smallTilesUseAvailableWidthAndRespectManualLayout() {
         assertTrue(BoardLayoutPolicy.tightTiles(288f, true))
         assertFalse(BoardLayoutPolicy.tightTiles(320f, true))

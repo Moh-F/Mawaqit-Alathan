@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -109,7 +110,7 @@ private fun updatedWeatherText(data: WeatherData, state: WeatherUi, lang: String
 }
 
 @Composable
-internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier) {
+internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
     val faint = Color.White.copy(alpha = .80f)
     val gold = Color(0xFFF4C95D)
@@ -139,19 +140,28 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
                 Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                 Text(description.get(lang), color = faint, fontSize = 12.sp, maxLines = 2)
             }
-            Text(digits("${tri("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tri("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
-                color = faint, fontSize = 12.sp)
-            Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), color = faint, fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                weatherDays(data, now).forEach { day ->
-                    val (dayIcon, _) = conditions(day.code, true)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Text(dayIcon, color = gold, fontSize = 16.sp)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+            var expanded by remember(collapsible) { mutableStateOf(false) }
+            if (collapsible) {
+                Text(if (expanded) tri("إخفاء التفاصيل", "Hide details", "Weniger anzeigen")
+                    else tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
+                    color = gold, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp))
+            }
+            if (!collapsible || expanded) {
+                Text(digits("${tri("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tri("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
+                    color = faint, fontSize = 12.sp)
+                Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), color = faint, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    weatherDays(data, now).forEach { day ->
+                        val (dayIcon, _) = conditions(day.code, true)
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(dayIcon, color = gold, fontSize = 16.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                            }
+                            day.rain?.let { Text(digits("☔ $it%"), color = faint, fontSize = 10.sp, maxLines = 1) }
                         }
-                        day.rain?.let { Text(digits("☔ $it%"), color = faint, fontSize = 10.sp, maxLines = 1) }
                     }
                 }
             }

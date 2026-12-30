@@ -5,12 +5,16 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    fun splitBoard(profile: BoardDisplayProfile, width: Float, layout: String, fontScale: Float): Boolean =
+        profile.useScrollableBoard && profile.isLandscape && layout == "auto" &&
+            width >= 760f && fontScale <= 1.15f
+
     fun tightTiles(width: Float, dense: Boolean): Boolean = dense && width < 320f
 
     // Reserve the first viewport for prayers on narrow or short scrolling windows.
     fun prayersFirst(profile: BoardDisplayProfile, height: Float, layout: String): Boolean =
         layout == "auto" && profile.useScrollableBoard &&
-            (profile.widthClass == BoardWidthClass.COMPACT || (profile.widthClass == BoardWidthClass.MEDIUM && height < 1000f) || height < 900f)
+            (profile.widthClass == BoardWidthClass.COMPACT || profile.widthClass == BoardWidthClass.MEDIUM || height < 900f)
 
     /** Only compact automatic geometry at normal board zoom/font scale receives dense defaults. */
     fun useDenseDefaults(profile: BoardDisplayProfile, viewportHeight: Float, layout: String, boardScale: Int, fontScale: Float): Boolean =

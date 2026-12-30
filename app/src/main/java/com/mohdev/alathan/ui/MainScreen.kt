@@ -630,11 +630,38 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
       val spaciousPortrait = !profile.isLandscape && profile.widthClass != BoardWidthClass.COMPACT && Settings.str("layout") == "auto"
       val prayersFirst = BoardLayoutPolicy.prayersFirst(profile, viewportHeight.value, Settings.str("layout"))
       val denseDefaults = BoardLayoutPolicy.useDenseDefaults(profile, viewportHeight.value, Settings.str("layout"), Settings.int("boardScale"), LocalDensity.current.fontScale)
+      val split = BoardLayoutPolicy.splitBoard(profile, maxWidth.value, Settings.str("layout"), LocalDensity.current.fontScale)
+      val tabletPair = !split && weatherWithClock && maxWidth >= 560.dp && !profile.isLandscape &&
+          Settings.str("layout") == "auto" && LocalDensity.current.fontScale <= 1.15f
+      val clockPanel: @Composable () -> Unit = {
+          ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow)
+      }
+      val weatherPanel: @Composable () -> Unit = {
+          if (weather != null) WeatherCard(weather, lang, arabic, now,
+              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp))
+      }
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
         BoardHeader(mosque, now, lang, arabic, true)
-        if (prayersFirst) {
+        if (split) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1.25f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
+                    if (Settings.bool("showCountdown") && next != null && target != null) {
+                        Spacer(Modifier.height(8.dp))
+                        NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults)
+                    }
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    clockPanel()
+                    if (weatherWithClock) {
+                        Spacer(Modifier.height(8.dp))
+                        weatherPanel()
+                    }
+                }
+            }
+        } else if (prayersFirst) {
             Spacer(Modifier.height(6.dp))
             PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
             Spacer(Modifier.height(8.dp))
@@ -648,25 +675,34 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             Spacer(Modifier.height(8.dp))
             OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
         }
-        Spacer(Modifier.height(8.dp))
-        ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow)
-        if (weatherWithClock && weather != null) {
-            Spacer(Modifier.height(12.dp))
-            WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
+        if (!split) {
+            Spacer(Modifier.height(8.dp))
+            if (tabletPair) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { clockPanel() }
+                    Box(Modifier.weight(1f)) { weatherPanel() }
+                }
+            } else {
+                clockPanel()
+                if (weatherWithClock) {
+                    Spacer(Modifier.height(8.dp))
+                    weatherPanel()
+                }
+            }
         }
         Spacer(Modifier.height(BoardLayoutPolicy.adaptiveDefault(Settings.int("headerGap"), 24, 10, denseDefaults).coerceIn(0, 80).dp))
-        if (Settings.bool("showCountdown") && next != null && target != null) {
+        if (!split && Settings.bool("showCountdown") && next != null && target != null) {
             NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults)
             Spacer(Modifier.height(if (denseDefaults) 8.dp else 16.dp))
         }
-        if (!prayersFirst) PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
+        if (!split && !prayersFirst) PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
         if (!topOccasions && occasions.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
         }
         if (!weatherWithClock && weather != null) {
             Spacer(Modifier.height(16.dp))
-            WeatherCard(weather, lang, arabic, now, Modifier.widthIn(max = 400.dp).fillMaxWidth())
+            weatherPanel()
         }
         if (hint) Text(Names.hint.get(lang), color = boardTextColor("mutedColor").copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
       }
