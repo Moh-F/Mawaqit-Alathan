@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun prayerPriorityIsLimitedToAutomaticScrollingBoards() {
+        for ((w, h) in listOf(320f to 640f, 360f to 800f, 412f to 892f, 600f to 960f, 960f to 420f)) {
+            val window = BoardDisplayProfile.classify(w, h, false)
+            assertTrue(BoardLayoutPolicy.prayersFirst(window, h - 96f, "auto"))
+            for (mode in listOf("grid", "row", "column"))
+                assertFalse(BoardLayoutPolicy.prayersFirst(window, h - 96f, mode))
+            assertFalse(BoardLayoutPolicy.prayersFirst(window.copy(isTelevision = true), h, "auto"))
+        }
+        assertFalse(BoardLayoutPolicy.prayersFirst(BoardDisplayProfile.classify(900f, 1200f, false), 1080f, "auto"))
+    }
+
     @Test fun boundedTvColumnsNeverLoseRows() {
         for (n in 0..6) {
             assertEquals(n.coerceAtLeast(1), BoardLayoutPolicy.tvColumns(n, "row"))

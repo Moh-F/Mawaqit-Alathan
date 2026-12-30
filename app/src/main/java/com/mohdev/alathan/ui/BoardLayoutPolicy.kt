@@ -5,6 +5,11 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    // Reserve the first viewport for prayers on narrow or short scrolling windows.
+    fun prayersFirst(profile: BoardDisplayProfile, height: Float, layout: String): Boolean =
+        layout == "auto" && profile.useScrollableBoard &&
+            (profile.widthClass == BoardWidthClass.COMPACT || (profile.widthClass == BoardWidthClass.MEDIUM && height < 1000f) || height < 900f)
+
     /** Only compact automatic geometry at normal board zoom/font scale receives dense defaults. */
     fun useDenseDefaults(profile: BoardDisplayProfile, viewportHeight: Float, layout: String, boardScale: Int, fontScale: Float): Boolean =
         profile.useScrollableBoard && layout == "auto" && boardScale == 100 && fontScale <= 1.15f &&

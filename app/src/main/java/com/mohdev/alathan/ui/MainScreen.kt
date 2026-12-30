@@ -332,8 +332,10 @@ private fun BoardHeader(mosque: String?, now: Long, lang: String, arabic: Boolea
         if (isDistinctMosqueName(mosque)) {
             Text(mosque.orEmpty(), color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
+        val dateSize = BoardLayoutPolicy.adaptiveDefault(Settings.int("dateSize"), 32, 18,
+            compact && Settings.str("layout") == "auto")
         Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
-            fontSize = Settings.int("dateSize").coerceIn(12, if (compact) 32 else 90).sp, textAlign = TextAlign.Center)
+            fontSize = dateSize.coerceIn(12, if (compact) 32 else 90).sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -626,11 +628,17 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val viewportHeight = maxHeight
       val spaciousPortrait = !profile.isLandscape && profile.widthClass != BoardWidthClass.COMPACT && Settings.str("layout") == "auto"
+      val prayersFirst = BoardLayoutPolicy.prayersFirst(profile, viewportHeight.value, Settings.str("layout"))
       val denseDefaults = BoardLayoutPolicy.useDenseDefaults(profile, viewportHeight.value, Settings.str("layout"), Settings.int("boardScale"), LocalDensity.current.fontScale)
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
         BoardHeader(mosque, now, lang, arabic, true)
+        if (prayersFirst) {
+            Spacer(Modifier.height(6.dp))
+            PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
+            Spacer(Modifier.height(8.dp))
+        }
         if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24)
         if (reminder != null) {
             Spacer(Modifier.height(8.dp))
@@ -651,7 +659,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
             NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults)
             Spacer(Modifier.height(if (denseDefaults) 8.dp else 16.dp))
         }
-        PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
+        if (!prayersFirst) PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
         if (!topOccasions && occasions.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
