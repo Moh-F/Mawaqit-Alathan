@@ -134,7 +134,7 @@ internal fun occasionRows(now: Long, lang: String, arabic: Boolean, day: DayTime
 
 /** One calm rotating row on TV; a full readable list on compact displays. */
 @Composable
-internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, compact: Boolean, modifier: Modifier = Modifier) {
+internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, compact: Boolean, modifier: Modifier = Modifier, tablet: Boolean = false, columns: Int = 1) {
     if (rows.isEmpty()) return
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
     val accent = Color(0xFFF4C95D)
@@ -142,14 +142,26 @@ internal fun OccasionStrip(rows: List<CountdownRow>, now: Long, lang: String, co
     Column(modifier.fillMaxWidth().background(Color(0x66070D18), shape)
         .border(1.dp, Color.White.copy(alpha = .12f), shape).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        visible.forEach { row ->
+        if (columns > 1) {
+            visible.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { item ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(item.label + if (item.estimated) " ≈" else "", color = Color.White,
+                                fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(item.value, color = accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else visible.forEach { row ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(row.label, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(row.label, color = Color.White, fontSize = if (tablet) 18.sp else if (compact) 14.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (row.estimated) Text(Tri("تقديري حسب التقويم الهجري", "Estimated Hijri calendar date", "Geschätztes Hidschri-Datum").get(lang),
-                        color = Color.White.copy(alpha = .7f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = Color.White.copy(alpha = .7f), fontSize = if (tablet) 13.sp else 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(row.value, color = accent, fontSize = if (compact) 16.sp else 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(row.value, color = accent, fontSize = if (tablet) 21.sp else if (compact) 16.sp else 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

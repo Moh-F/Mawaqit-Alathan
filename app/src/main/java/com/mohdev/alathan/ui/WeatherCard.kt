@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.mohdev.alathan.core.Fmt
 import com.mohdev.alathan.core.Settings
 import com.mohdev.alathan.core.Tri
+import com.mohdev.alathan.data.WeatherCache
 import com.mohdev.alathan.data.WeatherData
 import com.mohdev.alathan.data.WeatherFailure
 import com.mohdev.alathan.data.WeatherLocation
@@ -38,19 +40,31 @@ internal data class WeatherUi(val data: WeatherData? = null, val failure: Weathe
 /** Weather is opt-in. Changing or disabling the location immediately discards old city data. */
 @Composable
 internal fun rememberWeather(lang: String): WeatherUi? {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val enabled = Settings.bool("showWeather")
     val place = Settings.str("weatherLocation").trim()
     val settingsOpen = AppState.settingsOpen
     var state by remember(enabled, place, lang) { mutableStateOf(WeatherUi(empty = place.isEmpty())) }
     var location by remember(enabled, place, lang) { mutableStateOf<WeatherLocation?>(null) }
     LaunchedEffect(enabled, place, lang, settingsOpen) {
-        if (!enabled || place.isBlank() || settingsOpen) return@LaunchedEffect
+        if (!enabled || place.isBlank()) {
+            WeatherCache.access(context, "", lang)
+            return@LaunchedEffect
+        }
+        if (state.data == null) {
+            WeatherCache.access(context, place, lang)?.let {
+                state = WeatherUi(data = it, failure = WeatherFailure.UNAVAILABLE)
+            }
+        }
+        if (settingsOpen) return@LaunchedEffect
         // LAN edits may arrive in quick succession; only the settled value should be queried.
         delay(1000)
         while (true) {
             try {
                 val resolved = location ?: WeatherRepository.resolve(place, lang).also { location = it }
-                state = WeatherUi(data = WeatherRepository.forecast(resolved))
+                val fresh = WeatherRepository.snapshot(resolved)
+                state = WeatherUi(data = fresh.first)
+                WeatherCache.access(context, place, lang, fresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: WeatherLocationException) {
@@ -61,7 +75,7 @@ internal fun rememberWeather(lang: String): WeatherUi? {
                 }
                 state = WeatherUi(data = cached, failure = WeatherFailure.UNAVAILABLE)
             }
-            delay(WeatherRepository.REFRESH_MS)
+            delay(if (state.failure == WeatherFailure.UNAVAILABLE) 60_000L else WeatherRepository.REFRESH_MS)
         }
     }
     return if (enabled) state else null
@@ -96,9 +110,9 @@ private fun updatedWeatherText(data: WeatherData, state: WeatherUi, lang: String
 }
 
 @Composable
-internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier) {
+internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false, summary: Boolean = false, largeText: Boolean = false) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
-    val faint = Color.White.copy(alpha = .80f)
+    val faint = Color.White.copy(alpha = .88f)
     val gold = Color(0xFFF4C95D)
     fun digits(s: String) = Fmt.digits(s, arabic)
     fun tri(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
@@ -106,7 +120,8 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
     Column(
         modifier.background(Color(0x66070D18), shape).border(1.dp, Color.White.copy(alpha = .12f), shape)
             .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (data == null) {
             val message = when {
@@ -117,35 +132,56 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
                 state.failure != null || state.data != null -> tri("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
                 else -> tri("جاري جلب الطقس…", "Loading weather…", "Wetter wird geladen…")
             }
-            Text(message, color = faint, fontSize = 13.sp)
+            Text(message, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 17 else 13).sp)
         } else {
             val (icon, description) = conditions(data.code, data.isDay)
-            Text(data.location.label, color = gold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            var expanded by remember(collapsible, summary) { mutableStateOf(false) }
+            if (summary && !expanded) {
+                val (stamp, stale) = updatedWeatherText(data, state, lang, arabic, now)
+                Column(Modifier.fillMaxWidth().clickable { expanded = true },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$icon  " + digits("${data.temperature.roundToInt()}°C") + "  ·  " +
+                        tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
+                        color = gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(stamp, color = if (stale) gold else faint, fontSize = (if (largeText) 14 else 11).sp)
+                }
+                Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
+                return@Column
+            }
+            Text(data.location.label, color = gold, fontSize = (if (largeText) 17 else 13).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(icon, color = gold, fontSize = 23.sp)
-                Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                Text(description.get(lang), color = faint, fontSize = 12.sp, maxLines = 2)
+                Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (if (largeText) 30 else 24).sp)
+                Text(description.get(lang), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 16 else 12).sp, maxLines = 2)
             }
-            Text(digits("${tri("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tri("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
-                color = faint, fontSize = 12.sp)
-            Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), color = faint, fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                weatherDays(data, now).forEach { day ->
-                    val (dayIcon, _) = conditions(day.code, true)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Text(dayIcon, color = gold, fontSize = 16.sp)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+            if (collapsible) {
+                Text(if (expanded) tri("إخفاء التفاصيل", "Hide details", "Weniger anzeigen")
+                    else tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = gold, fontSize = (if (largeText) 17 else 13).sp,
+                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp))
+            }
+            if (!collapsible || expanded) {
+                Text(digits("${tri("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tri("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 16 else 12).sp)
+                Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 16 else 12).sp)
+                Row(Modifier.widthIn(max = if (largeText) 304.dp else 264.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    weatherDays(data, now).forEach { day ->
+                        val (dayIcon, _) = conditions(day.code, true)
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 16 else 12).sp, fontWeight = FontWeight.Medium)
+                            Text(dayIcon, color = gold, fontSize = 16.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = (if (largeText) 14 else 11).sp, maxLines = 1)
+                            }
+                            day.rain?.let { Text(digits("☔ $it%"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 14 else 11).sp, maxLines = 1) }
                         }
-                        day.rain?.let { Text(digits("☔ $it%"), color = faint, fontSize = 10.sp, maxLines = 1) }
                     }
                 }
             }
             val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
-            Text(updated, color = if (stale) gold else faint, fontSize = 11.sp)
+            Text(updated, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (stale) gold else faint, fontSize = (if (largeText) 14 else 11).sp)
         }
-        Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
+        Text("Open-Meteo · GeoNames", textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 10.sp)
     }
 }
 
@@ -205,5 +241,48 @@ internal fun TvWeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now:
             FitBoardText(updated, if (stale) accent else muted, labelSize - 1, modifier = Modifier.weight(.07f).fillMaxWidth())
         }
         FitBoardText("Open-Meteo · GeoNames", muted, (labelSize * .72f).toInt().coerceAtLeast(9), modifier = Modifier.weight(.06f).fillMaxWidth())
+    }
+}
+
+
+@Composable
+internal fun TvWeatherStrip(state: WeatherUi, lang: String, arabic: Boolean, now: Long, labelSize: Int,
+    surface: Color, modifier: Modifier = Modifier) {
+    val ink = boardTextColor("textColor")
+    val muted = boardTextColor("mutedColor")
+    val accent = boardTextColor("accentColor")
+    val shape = RoundedCornerShape(Settings.int("corner").coerceIn(8, 32).dp)
+    val data = state.data?.takeIf { now - it.fetchedAt in -60_000L..WeatherRepository.MAX_STALE_MS }
+    fun tr(ar: String, en: String, de: String) = Tri(ar, en, de).get(lang)
+    fun digits(value: String) = Fmt.digits(value, arabic)
+    Row(modifier.background(surface, shape).border(1.dp, muted.copy(alpha = .23f), shape)
+        .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (data == null) {
+            FitBoardText(if (state.empty) tr("حدّد المدينة", "Set location", "Ort auswählen")
+                else if (state.failure != null) tr("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
+                else tr("جارٍ تحميل الطقس", "Loading weather", "Wetter wird geladen"), muted, labelSize, modifier = Modifier.fillMaxSize())
+        } else {
+            val (icon, description) = conditions(data.code, data.isDay)
+            val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
+            Column(Modifier.weight(2f).fillMaxHeight()) {
+                FitBoardText(data.location.label, accent, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText(digits("$icon  ${data.temperature.roundToInt()}°C · ${description.get(lang)}"), ink, labelSize + 3, FontWeight.Bold, modifier = Modifier.weight(1f))
+            }
+            Column(Modifier.weight(2f).fillMaxHeight()) {
+                FitBoardText(digits("${tr("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tr("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"), ink, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText(digits("${tr("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tr("كم/س", "km/h", "km/h")}"), muted, labelSize, modifier = Modifier.weight(1f))
+            }
+            weatherDays(data, now).take(3).forEach { day ->
+                Column(Modifier.weight(1.2f).fillMaxHeight()) {
+                    FitBoardText(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), accent, labelSize, modifier = Modifier.weight(1f))
+                    val rain = day.rain?.let { " ☔ $it%" }.orEmpty()
+                    FitBoardText(digits("${conditions(day.code, true).first} ↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°$rain"), ink, labelSize, modifier = Modifier.weight(1f))
+                }
+            }
+            Column(Modifier.weight(1.6f).fillMaxHeight()) {
+                FitBoardText(updated, if (stale) accent else muted, labelSize, modifier = Modifier.weight(1f))
+                FitBoardText("Open-Meteo · GeoNames", muted, labelSize - 2, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

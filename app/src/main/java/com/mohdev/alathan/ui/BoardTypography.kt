@@ -7,6 +7,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -52,6 +56,7 @@ internal fun FitBoardText(
     textAlign: TextAlign = TextAlign.Center,
     modifier: Modifier = Modifier,
     smallTail: String = "",
+    moonGlyph: String? = null,
 ) {
     val base = LocalTextStyle.current.copy(
         fontFamily = family, fontWeight = weight, textAlign = textAlign,
@@ -68,8 +73,14 @@ internal fun FitBoardText(
                 else -> it
             }
         }.joinToString("") else value
+        val moonIndex = moonGlyph?.let { text.indexOf(it) } ?: -1
+        val moonScale = if (moonIndex >= 0) Settings.int("moonScale").coerceIn(40, 250) / 100f else 1f
         fun styled(main: String, tail: String) = buildAnnotatedString {
             append(main)
+            // Measure and render the same span, including both UTF-16 units of the phase.
+            if (moonIndex >= 0 && moonGlyph != null) {
+                addStyle(SpanStyle(fontSize = moonScale.em), moonIndex, moonIndex + moonGlyph.length)
+            }
             if (tail.isNotEmpty()) withStyle(SpanStyle(fontSize = .43.em)) { append(tail) }
         }
         val fittingReference = styled(reference(text), reference(smallTail))
@@ -86,7 +97,28 @@ internal fun FitBoardText(
             }
             low
         }
+        val bounds = if (moonIndex >= 0) remember(text, fittedSize, moonScale) { mutableStateOf<Rect?>(null) } else null
+        val glow = if (bounds != null) Settings.int("moonGlow").coerceIn(0, 100) / 100f else 0f
+        val line = Modifier.fillMaxWidth()
+        val decorated = if (bounds == null || glow == 0f) line else line.drawBehind {
+            // Use the shaped position, including RTL reordering. Never assume a fixed side.
+            bounds.value?.let { box ->
+                val radius = box.width * .86f
+                if (radius > 0f) {
+                    val halo = Brush.radialGradient(
+                        listOf(color.copy(alpha = glow * .85f), color.copy(alpha = 0f)),
+                        center = box.center, radius = radius,
+                    )
+                    drawCircle(halo, radius, box.center)
+                }
+            }
+        }
         Text(styled(text, smallTail), color = color, style = base.copy(fontSize = fittedSize.sp),
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = decorated,
+            onTextLayout = { layout ->
+                if (bounds != null && moonIndex in layout.layoutInput.text.indices) {
+                    bounds.value = layout.getBoundingBox(moonIndex)
+                }
+            })
     }
 }
