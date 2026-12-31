@@ -258,7 +258,8 @@ internal fun TvWeatherStrip(state: WeatherUi, lang: String, arabic: Boolean, now
     Row(modifier.background(surface, shape).border(1.dp, muted.copy(alpha = .23f), shape)
         .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (data == null) {
-            FitBoardText(if (state.failure != null) tr("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
+            FitBoardText(if (state.empty) tr("حدّد المدينة", "Set location", "Ort auswählen")
+                else if (state.failure != null) tr("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
                 else tr("جارٍ تحميل الطقس", "Loading weather", "Wetter wird geladen"), muted, labelSize, modifier = Modifier.fillMaxSize())
         } else {
             val (icon, description) = conditions(data.code, data.isDay)

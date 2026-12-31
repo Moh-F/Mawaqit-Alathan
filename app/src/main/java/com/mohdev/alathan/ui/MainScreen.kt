@@ -78,7 +78,7 @@ fun MainScreen() {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(20_000); hint = false }
 
-    val weather = rememberWeather(lang)?.takeUnless { it.empty }
+    val weather = rememberWeather(lang)
     val photo = rememberBoardPhoto()
     var photoDetails by remember { mutableStateOf<PhotoCredit?>(null) }
     val mosqueUrl = Settings.str("mosqueUrl").trim()
