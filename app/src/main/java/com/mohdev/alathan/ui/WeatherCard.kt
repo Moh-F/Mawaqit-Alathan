@@ -110,7 +110,7 @@ private fun updatedWeatherText(data: WeatherData, state: WeatherUi, lang: String
 }
 
 @Composable
-internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false) {
+internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false, summary: Boolean = false) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
     val faint = Color.White.copy(alpha = .88f)
     val gold = Color(0xFFF4C95D)
@@ -135,13 +135,25 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
             Text(message, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 13.sp)
         } else {
             val (icon, description) = conditions(data.code, data.isDay)
+            var expanded by remember(collapsible, summary) { mutableStateOf(false) }
+            if (summary && !expanded) {
+                val (stamp, stale) = updatedWeatherText(data, state, lang, arabic, now)
+                Column(Modifier.fillMaxWidth().clickable { expanded = true },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$icon  " + digits("${data.temperature.roundToInt()}°C") + "  ·  " +
+                        tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
+                        color = gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(stamp, color = if (stale) gold else faint, fontSize = 11.sp)
+                }
+                Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
+                return@Column
+            }
             Text(data.location.label, color = gold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(icon, color = gold, fontSize = 23.sp)
                 Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                 Text(description.get(lang), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 12.sp, maxLines = 2)
             }
-            var expanded by remember(collapsible) { mutableStateOf(false) }
             if (collapsible) {
                 Text(if (expanded) tri("إخفاء التفاصيل", "Hide details", "Weniger anzeigen")
                     else tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),

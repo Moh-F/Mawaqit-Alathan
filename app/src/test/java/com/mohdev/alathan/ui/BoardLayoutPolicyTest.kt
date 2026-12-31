@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun headerClockOnlyOnAutomaticPortraitHandhelds() {
+        for ((w, h) in listOf(320f to 640f, 360f to 800f, 412f to 892f, 600f to 960f, 800f to 1280f)) {
+            val portrait = BoardDisplayProfile.classify(w, h, false)
+            assertTrue(BoardLayoutPolicy.headerClock(portrait, "auto"))
+            assertFalse(BoardLayoutPolicy.headerClock(portrait.copy(isTelevision = true), "auto"))
+            assertFalse(BoardLayoutPolicy.headerClock(BoardDisplayProfile.classify(h, w, false), "auto"))
+            for (mode in listOf("column", "grid", "row")) assertFalse(BoardLayoutPolicy.headerClock(portrait, mode))
+        }
+    }
+
     @Test fun splitOnlyWhenBothHandheldPanelsFit() {
         val wide = BoardDisplayProfile.classify(960f, 450f, false)
         assertTrue(BoardLayoutPolicy.splitBoard(wide, 928f, "auto", 1f))

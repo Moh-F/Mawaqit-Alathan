@@ -364,20 +364,22 @@ private fun SunFridayRow(sunrise: String?, jumua: String?, lang: String, arabic:
     }
 }
 
+private enum class ClockParts { ALL, TIME, CALENDAR }
+
 /** Side zones on a TV, a non-overlapping stacked arrangement in narrow or zoomed windows. */
 @Composable
 private fun ClockWithPills(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean,
-    adjustment: Int, sunrise: String?, jumua: String?, markToday: Boolean = false, shortPanel: Boolean = false) {
+    adjustment: Int, sunrise: String?, jumua: String?, markToday: Boolean = false, shortPanel: Boolean = false, parts: ClockParts = ClockParts.ALL) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (!compact && maxWidth >= 620.dp && (sunrise != null || jumua != null)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 sunrise?.let { InfoPill(Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.width(150.dp)) }
-                Box(Modifier.weight(1f)) { ClockBlock(now, lang, arabic, h24, compact, adjustment) }
+                Box(Modifier.weight(1f)) { ClockBlock(now, lang, arabic, h24, compact, adjustment, parts = parts) }
                 jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.width(150.dp)) }
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ClockBlock(now, lang, arabic, h24, compact, adjustment, shortPanel)
+                ClockBlock(now, lang, arabic, h24, compact, adjustment, shortPanel, parts)
                 SunFridayRow(sunrise, jumua, lang, arabic, h24, markToday)
             }
         }
@@ -631,20 +633,35 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
       val prayersFirst = BoardLayoutPolicy.prayersFirst(profile, viewportHeight.value, Settings.str("layout"))
       val denseDefaults = BoardLayoutPolicy.useDenseDefaults(profile, viewportHeight.value, Settings.str("layout"), Settings.int("boardScale"), LocalDensity.current.fontScale)
       val split = BoardLayoutPolicy.splitBoard(profile, maxWidth.value, Settings.str("layout"), LocalDensity.current.fontScale)
+      val headerClock = BoardLayoutPolicy.headerClock(profile, Settings.str("layout"))
       val phoneTimer = denseDefaults && profile.widthClass == BoardWidthClass.COMPACT && !split
+      val smallWeather = headerClock && phoneTimer && weatherWithClock && maxWidth < 320.dp
       val tabletPair = !split && weatherWithClock && maxWidth >= 560.dp && !profile.isLandscape &&
           Settings.str("layout") == "auto" && LocalDensity.current.fontScale <= 1.15f
       val clockPanel: @Composable () -> Unit = {
-          ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow, shortPanel = split || phoneTimer)
+          ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow, shortPanel = split || phoneTimer,
+              parts = if (headerClock) ClockParts.CALENDAR else ClockParts.ALL)
       }
       val weatherPanel: @Composable () -> Unit = {
           if (weather != null) WeatherCard(weather, lang, arabic, now,
-              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp))
+              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp), summary = smallWeather)
       }
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
         BoardHeader(mosque, now, lang, arabic, true)
+        if (headerClock) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (Settings.bool("showClock")) {
+                    Box(Modifier.widthIn(max = if (Settings.int("clockSize") == 180) 480.dp else androidx.compose.ui.unit.Dp.Infinity).fillMaxWidth()) {
+                        ClockBlock(now, lang, arabic, h24, true, adjustment, phoneTimer, ClockParts.TIME)
+                    }
+                }
+                if (phoneTimer && Settings.bool("showCountdown") && next != null && target != null) {
+                    NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults, inlineTimer = true)
+                }
+            }
+        }
         if (split) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1.25f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -684,12 +701,13 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
                     Box(Modifier.weight(1f)) { weatherPanel() }
                 }
             } else {
+                if (smallWeather) weatherPanel()
                 clockPanel()
-                if (phoneTimer && Settings.bool("showCountdown") && next != null && target != null) {
+                if (!headerClock && phoneTimer && Settings.bool("showCountdown") && next != null && target != null) {
                     Spacer(Modifier.height(6.dp))
                     NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults, inlineTimer = true)
                 }
-                if (weatherWithClock) {
+                if (weatherWithClock && !smallWeather) {
                     Spacer(Modifier.height(8.dp))
                     weatherPanel()
                 }
@@ -715,7 +733,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
 }
 
 @Composable
-private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, adjustment: Int, shortPanel: Boolean = false) {
+private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, compact: Boolean, adjustment: Int, shortPanel: Boolean = false, parts: ClockParts = ClockParts.ALL) {
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val hour = cal.get(Calendar.HOUR_OF_DAY)
     val minute = cal.get(Calendar.MINUTE)
@@ -728,10 +746,10 @@ private fun ClockBlock(now: Long, lang: String, arabic: Boolean, h24: Boolean, c
     val clockWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     val horizontal = when (Settings.str("headerAlign")) { "start" -> Alignment.Start; "end" -> Alignment.End; else -> Alignment.CenterHorizontally }
     val textAlign = when (Settings.str("headerAlign")) { "start" -> TextAlign.Start; "end" -> TextAlign.End; else -> TextAlign.Center }
-    val showHijri = Settings.bool("showHijri")
-    val showMoon = Settings.bool("showMoon")
+    val showHijri = parts != ClockParts.TIME && Settings.bool("showHijri")
+    val showMoon = parts != ClockParts.TIME && Settings.bool("showMoon")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = horizontal) {
-        if (Settings.bool("showClock")) {
+        if (parts != ClockParts.CALENDAR && Settings.bool("showClock")) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val preferred = if (compact && Settings.int("clockSize") == 180 && Settings.str("layout") == "auto")
@@ -884,8 +902,8 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 @Composable
 private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean, minHeight: androidx.compose.ui.unit.Dp, denseDefaults: Boolean, tight: Boolean) {
     val shape = RoundedCornerShape(Settings.int("corner").dp)
-    val alpha = if (state == TileState.PAST) .75f else 1f
-    val background = if (state == TileState.NEXT) Gold.copy(alpha = .19f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
+    val alpha = if (state == TileState.PAST) .84f else 1f
+    val background = if (state == TileState.NEXT) Gold.copy(alpha = .23f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
     val nameColor = when (state) { TileState.PAST -> boardTextColor("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> boardTextColor("accentColor") }
     val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     Column(Modifier.weight(1f).heightIn(min = minHeight).clip(shape).background(background)
@@ -898,6 +916,6 @@ private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, 
         }
         if (reserveIqama) FitBoardText(
             prayer.iqama?.let { Names.iqama.get(lang) + " " + Fmt.time(it, h24, lang, arabic) } ?: " ",
-            boardTextColor("mutedColor").copy(alpha = .85f), BoardLayoutPolicy.adaptiveDefault(Settings.int("iqamaSize"), 20, if (tight) 16 else 18, denseDefaults))
+            boardTextColor("mutedColor"), BoardLayoutPolicy.adaptiveDefault(Settings.int("iqamaSize"), 20, if (tight) 16 else 18, denseDefaults))
     }
 }
