@@ -327,13 +327,13 @@ private fun StarField(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BoardHeader(mosque: String?, now: Long, lang: String, arabic: Boolean, compact: Boolean) {
+private fun BoardHeader(mosque: String?, now: Long, lang: String, arabic: Boolean, compact: Boolean, defaultDateSize: Int) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // CompactControls owns the device/status/title and settings action outside the scrolling content.
         if (isDistinctMosqueName(mosque)) {
             Text(mosque.orEmpty(), color = boardTextColor("mutedColor"), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
-        val dateSize = BoardLayoutPolicy.adaptiveDefault(Settings.int("dateSize"), 32, 18,
+        val dateSize = BoardLayoutPolicy.adaptiveDefault(Settings.int("dateSize"), 32, defaultDateSize,
             compact && Settings.str("layout") == "auto")
         Text(dateLine(now, lang, arabic), color = boardTextColor("mutedColor"),
             fontSize = dateSize.coerceIn(12, if (compact) 32 else 90).sp, textAlign = TextAlign.Center)
@@ -640,18 +640,21 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
       val smallWeather = headerClock && phoneTimer && weatherWithClock && maxWidth < 320.dp
       val tabletPair = !split && weatherWithClock && maxWidth >= 560.dp && !profile.isLandscape &&
           Settings.str("layout") == "auto" && LocalDensity.current.fontScale <= 1.15f
+      val eventColumns = if (split || (spaciousPortrait && maxWidth >= 540.dp))
+          BoardLayoutPolicy.eventColumns(maxWidth.value, LocalDensity.current.fontScale) else 1
+      val shortTablet = spaciousPortrait && denseDefaults && eventColumns > 1
       val clockPanel: @Composable () -> Unit = {
           ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow, shortPanel = split || phoneTimer,
               parts = if (headerClock) ClockParts.CALENDAR else ClockParts.ALL)
       }
       val weatherPanel: @Composable () -> Unit = {
           if (weather != null) WeatherCard(weather, lang, arabic, now,
-              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp), summary = smallWeather, largeText = tabletPair && maxWidth >= 720.dp)
+              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp), summary = smallWeather || (split && denseDefaults && viewportHeight < 480.dp), largeText = tabletPair || split)
       }
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
-        BoardHeader(mosque, now, lang, arabic, true)
+        BoardHeader(mosque, now, lang, arabic, true, if (spaciousPortrait && maxWidth >= 720.dp) 24 else if (eventColumns > 1) 20 else 18)
         if (headerClock) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (Settings.bool("showClock")) {
@@ -693,7 +696,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         }
         if (topOccasions && occasions.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
+            OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT, columns = eventColumns)
         }
         if (!split) {
             Spacer(Modifier.height(8.dp))
@@ -714,15 +717,15 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
                 }
             }
         }
-        Spacer(Modifier.height(BoardLayoutPolicy.adaptiveDefault(Settings.int("headerGap"), 24, 10, denseDefaults).coerceIn(0, 80).dp))
+        if (!split || Settings.int("headerGap") != 24) Spacer(Modifier.height(BoardLayoutPolicy.adaptiveDefault(Settings.int("headerGap"), 24, 10, denseDefaults).coerceIn(0, 80).dp))
         if (!split && !phoneTimer && Settings.bool("showCountdown") && next != null && target != null) {
-            NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults)
+            NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults, inlineTimer = shortTablet)
             Spacer(Modifier.height(if (denseDefaults) 8.dp else 16.dp))
         }
         if (!split && !prayersFirst) PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
         if (!topOccasions && occasions.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT)
+            Spacer(Modifier.height(if (split || shortTablet) 4.dp else 16.dp))
+            OccasionStrip(occasions, now, lang, true, tablet = profile.widthClass != BoardWidthClass.COMPACT, columns = eventColumns)
         }
         if (!weatherWithClock && weather != null) {
             Spacer(Modifier.height(16.dp))

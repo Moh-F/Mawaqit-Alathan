@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun eventGridRespectsAvailableWidthAndAccessibility() {
+        assertEquals(3, BoardLayoutPolicy.eventColumns(560f, 1f))
+        assertEquals(3, BoardLayoutPolicy.eventColumns(832f, 1f))
+        assertEquals(2, BoardLayoutPolicy.eventColumns(560f, 1.4f))
+        assertEquals(1, BoardLayoutPolicy.eventColumns(320f, 1f))
+    }
+
     @Test fun inlineFactsRequireEnoughSpaceForBothValues() {
         assertTrue(BoardLayoutPolicy.compactFacts(288f, "auto", 1f, true))
         assertFalse(BoardLayoutPolicy.compactFacts(260f, "auto", 1f, true))

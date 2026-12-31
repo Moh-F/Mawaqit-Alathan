@@ -5,6 +5,9 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    fun eventColumns(width: Float, fontScale: Float): Int =
+        floor(width / (178f * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 3)
+
     fun compactFacts(width: Float, layout: String, fontScale: Float, h24: Boolean): Boolean =
         width >= 272f && width < 320f && layout == "auto" && fontScale <= 1.15f && h24
 
