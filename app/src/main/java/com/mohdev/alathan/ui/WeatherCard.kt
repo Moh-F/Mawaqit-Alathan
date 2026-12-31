@@ -110,7 +110,7 @@ private fun updatedWeatherText(data: WeatherData, state: WeatherUi, lang: String
 }
 
 @Composable
-internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false, summary: Boolean = false) {
+internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: Long, modifier: Modifier = Modifier, collapsible: Boolean = false, summary: Boolean = false, largeText: Boolean = false) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 40).dp)
     val faint = Color.White.copy(alpha = .88f)
     val gold = Color(0xFFF4C95D)
@@ -132,7 +132,7 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
                 state.failure != null || state.data != null -> tri("الطقس غير متاح", "Weather unavailable", "Wetter nicht verfügbar")
                 else -> tri("جاري جلب الطقس…", "Loading weather…", "Wetter wird geladen…")
             }
-            Text(message, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 13.sp)
+            Text(message, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 15 else 13).sp)
         } else {
             val (icon, description) = conditions(data.code, data.isDay)
             var expanded by remember(collapsible, summary) { mutableStateOf(false) }
@@ -143,43 +143,43 @@ internal fun WeatherCard(state: WeatherUi, lang: String, arabic: Boolean, now: L
                     Text("$icon  " + digits("${data.temperature.roundToInt()}°C") + "  ·  " +
                         tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
                         color = gold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(stamp, color = if (stale) gold else faint, fontSize = 11.sp)
+                    Text(stamp, color = if (stale) gold else faint, fontSize = (if (largeText) 13 else 11).sp)
                 }
                 Text("Open-Meteo · GeoNames", color = faint, fontSize = 10.sp)
                 return@Column
             }
-            Text(data.location.label, color = gold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(data.location.label, color = gold, fontSize = (if (largeText) 15 else 13).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(icon, color = gold, fontSize = 23.sp)
-                Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                Text(description.get(lang), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 12.sp, maxLines = 2)
+                Text(digits("${data.temperature.roundToInt()}°C"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (if (largeText) 26 else 24).sp)
+                Text(description.get(lang), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 14 else 12).sp, maxLines = 2)
             }
             if (collapsible) {
                 Text(if (expanded) tri("إخفاء التفاصيل", "Hide details", "Weniger anzeigen")
                     else tri("تفاصيل الطقس", "Weather details", "Wetterdetails"),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = gold, fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = gold, fontSize = (if (largeText) 15 else 13).sp,
                     modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp))
             }
             if (!collapsible || expanded) {
                 Text(digits("${tri("المحسوسة", "Feels", "Gefühlt")} ${data.feelsLike.roundToInt()}° · ${tri("الرطوبة", "Humidity", "Feuchte")} ${data.humidity}%"),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 12.sp)
-                Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 12.sp)
-                Row(Modifier.widthIn(max = 264.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 14 else 12).sp)
+                Text(digits("${tri("الرياح", "Wind", "Wind")} ${data.wind.roundToInt()} ${tri("كم/س", "km/h", "km/h")}"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 14 else 12).sp)
+                Row(Modifier.widthIn(max = if (largeText) 304.dp else 264.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     weatherDays(data, now).forEach { day ->
                         val (dayIcon, _) = conditions(day.code, true)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(BoardDatePolicy.forecastLabel(day.date, now, lang, arabic, weatherZone(data)), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 14 else 12).sp, fontWeight = FontWeight.Medium)
                             Text(dayIcon, color = gold, fontSize = 16.sp)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                                Text(digits("↑${day.high.roundToInt()}° ↓${day.low.roundToInt()}°"), color = Color.White, fontSize = (if (largeText) 13 else 11).sp, maxLines = 1)
                             }
-                            day.rain?.let { Text(digits("☔ $it%"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 11.sp, maxLines = 1) }
+                            day.rain?.let { Text(digits("☔ $it%"), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = (if (largeText) 13 else 11).sp, maxLines = 1) }
                         }
                     }
                 }
             }
             val (updated, stale) = updatedWeatherText(data, state, lang, arabic, now)
-            Text(updated, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (stale) gold else faint, fontSize = 11.sp)
+            Text(updated, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (stale) gold else faint, fontSize = (if (largeText) 13 else 11).sp)
         }
         Text("Open-Meteo · GeoNames", textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = faint, fontSize = 10.sp)
     }

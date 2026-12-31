@@ -5,6 +5,9 @@ import kotlin.math.floor
 
 /** Geometry in logical dp only: measured display space, never a hard-coded screen resolution. */
 internal object BoardLayoutPolicy {
+    fun compactFacts(width: Float, layout: String, fontScale: Float, h24: Boolean): Boolean =
+        width >= 272f && width < 320f && layout == "auto" && fontScale <= 1.15f && h24
+
     fun headerClock(profile: BoardDisplayProfile, layout: String): Boolean =
         profile.useScrollableBoard && !profile.isLandscape && layout == "auto"
 

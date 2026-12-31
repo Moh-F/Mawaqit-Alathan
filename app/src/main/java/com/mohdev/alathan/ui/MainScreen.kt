@@ -119,7 +119,8 @@ fun MainScreen() {
             val boardDensity = remember(parentDensity, zoom) { Density(parentDensity.density * zoom, parentDensity.fontScale) }
             Column(
                 Modifier.fillMaxSize().padding(bottom = photoSpace.dp)
-                    .padding(margin.dp),
+                    .padding(horizontal = margin.dp, vertical = if (compact && maxWidth < 352.dp &&
+                        Settings.str("layout") == "auto") minOf(margin, 8f).dp else margin.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (compact) CompactControls(lang, prayerStatus, hasDay = day != null, showSettings = !AppState.settingsOpen, tablet = profile.widthClass != BoardWidthClass.COMPACT)
@@ -356,10 +357,11 @@ private fun SunFridayRow(sunrise: String?, jumua: String?, lang: String, arabic:
     if (sunrise == null && jumua == null) return
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val tablet = maxWidth >= 568.dp
+        val inlineFacts = BoardLayoutPolicy.compactFacts(maxWidth.value, Settings.str("layout"), LocalDensity.current.fontScale, h24)
         Row(Modifier.widthIn(max = if (tablet) 540.dp else 400.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            sunrise?.let { InfoPill(if (markToday) Tri("شروق اليوم", "Sunrise today", "Sonnenaufgang heute").get(lang) else Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet) }
-            jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet) }
+            sunrise?.let { InfoPill(if (markToday) Tri("شروق اليوم", "Sunrise today", "Sonnenaufgang heute").get(lang) else Names.sunrise.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet, inlineFacts) }
+            jumua?.let { InfoPill(Names.jumua.get(lang), Fmt.time(it, h24, lang, arabic), Modifier.weight(1f), tablet, inlineFacts) }
         }
     }
 }
@@ -644,7 +646,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
       }
       val weatherPanel: @Composable () -> Unit = {
           if (weather != null) WeatherCard(weather, lang, arabic, now,
-              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp), summary = smallWeather)
+              Modifier.widthIn(max = 400.dp).fillMaxWidth(), collapsible = denseDefaults && (split || maxWidth < 360.dp), summary = smallWeather, largeText = tabletPair && maxWidth >= 720.dp)
       }
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -682,7 +684,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
         } else if (prayersFirst) {
             Spacer(Modifier.height(6.dp))
             PrayerTiles(list, nextIndex, tomorrow, lang, arabic, h24, true, profile, denseDefaults)
-            Spacer(Modifier.height(8.dp))
+            if (!smallWeather) Spacer(Modifier.height(8.dp))
         }
         if (position != "clock") SunFridayRow(sunrise.takeIf { position == "header" }, jumua, lang, arabic, h24, tomorrow)
         if (reminder != null) {
@@ -701,13 +703,12 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
                     Box(Modifier.weight(1f)) { weatherPanel() }
                 }
             } else {
-                if (smallWeather) weatherPanel()
                 clockPanel()
                 if (!headerClock && phoneTimer && Settings.bool("showCountdown") && next != null && target != null) {
                     Spacer(Modifier.height(6.dp))
                     NextPanel(next, target, now, tomorrow, lang, arabic, h24, today, Modifier.fillMaxWidth(), denseDefaults, inlineTimer = true)
                 }
-                if (weatherWithClock && !smallWeather) {
+                if (weatherWithClock) {
                     Spacer(Modifier.height(8.dp))
                     weatherPanel()
                 }
@@ -786,8 +787,21 @@ private fun isDistinctMosqueName(mosque: String?): Boolean = !mosque.isNullOrBla
     listOf("Mawaqit Alathan", "Mawaqit", "مواقيت الأذان").none { mosque.equals(it, ignoreCase = true) }
 
 @Composable
-private fun InfoPill(label: String, value: String, modifier: Modifier = Modifier, tablet: Boolean = false) {
+private fun InfoPill(label: String, value: String, modifier: Modifier = Modifier, tablet: Boolean = false, inlineFacts: Boolean = false) {
     val shape = RoundedCornerShape(Settings.int("corner").coerceIn(0, 48).dp)
+    if (inlineFacts) {
+        Row(modifier.clip(shape).background(Glass).border(1.dp, Gold.copy(alpha = .3f), shape)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.weight(1f)) { FitBoardText(label, Gold, 14, FontWeight.Medium) }
+            Box(Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    FitBoardText(value, Color.White, 19, FontWeight.Bold, numberFont())
+                }
+            }
+        }
+        return
+    }
     Column(modifier.clip(shape).background(Glass).border(1.dp, Color.White.copy(alpha = .12f), shape).padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         FitBoardText(label, Gold.copy(alpha = .9f), if (tablet) 18 else 15)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -902,9 +916,9 @@ private fun PrayerTiles(list: List<Prayer>, nextIndex: Int, tomorrow: Boolean, l
 @Composable
 private fun RowScope.PrayerTile(prayer: Prayer, state: TileState, lang: String, arabic: Boolean, h24: Boolean, padding: androidx.compose.ui.unit.Dp, reserveIqama: Boolean, minHeight: androidx.compose.ui.unit.Dp, denseDefaults: Boolean, tight: Boolean) {
     val shape = RoundedCornerShape(Settings.int("corner").dp)
-    val alpha = if (state == TileState.PAST) .84f else 1f
-    val background = if (state == TileState.NEXT) Gold.copy(alpha = .23f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
-    val nameColor = when (state) { TileState.PAST -> boardTextColor("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> boardTextColor("accentColor") }
+    val alpha = if (state == TileState.PAST) .94f else 1f
+    val background = if (state == TileState.NEXT) Gold.copy(alpha = .27f) else Settings.color("cardColor").copy(alpha = Settings.int("cardOpacity").coerceIn(0, 100) / 100f)
+    val nameColor = when (state) { TileState.PAST -> if (Settings.color("passedColor") == Color(0xFF879FA9)) androidx.compose.ui.graphics.lerp(boardTextColor("passedColor"), boardTextColor("textColor"), .28f) else boardTextColor("passedColor"); TileState.NEXT -> Gold; TileState.FUTURE -> boardTextColor("accentColor") }
     val textWeight = when (Settings.str("fontWeight")) { "normal" -> FontWeight.Normal; "medium" -> FontWeight.Medium; else -> FontWeight.Bold }
     Column(Modifier.weight(1f).heightIn(min = minHeight).clip(shape).background(background)
         .border(if (state == TileState.NEXT) 2.dp else 1.dp, if (state == TileState.NEXT) Gold else Color.White.copy(alpha = .13f), shape)

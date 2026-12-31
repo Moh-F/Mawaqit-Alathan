@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BoardLayoutPolicyTest {
+    @Test fun inlineFactsRequireEnoughSpaceForBothValues() {
+        assertTrue(BoardLayoutPolicy.compactFacts(288f, "auto", 1f, true))
+        assertFalse(BoardLayoutPolicy.compactFacts(260f, "auto", 1f, true))
+        assertFalse(BoardLayoutPolicy.compactFacts(328f, "auto", 1f, true))
+        assertFalse(BoardLayoutPolicy.compactFacts(288f, "auto", 1.3f, true))
+        assertFalse(BoardLayoutPolicy.compactFacts(288f, "grid", 1f, true))
+        assertFalse(BoardLayoutPolicy.compactFacts(288f, "auto", 1f, false))
+    }
+
     @Test fun headerClockOnlyOnAutomaticPortraitHandhelds() {
         for ((w, h) in listOf(320f to 640f, 360f to 800f, 412f to 892f, 600f to 960f, 800f to 1280f)) {
             val portrait = BoardDisplayProfile.classify(w, h, false)
