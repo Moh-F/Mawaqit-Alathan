@@ -642,6 +642,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
           Settings.str("layout") == "auto" && LocalDensity.current.fontScale <= 1.15f
       val eventColumns = if (split || (spaciousPortrait && maxWidth >= 540.dp))
           BoardLayoutPolicy.eventColumns(maxWidth.value, LocalDensity.current.fontScale) else 1
+      val defaultDateSize = if (spaciousPortrait && maxWidth >= 720.dp) 24 else if (eventColumns > 1) 20 else 18
       val shortTablet = spaciousPortrait && denseDefaults && eventColumns > 1
       val clockPanel: @Composable () -> Unit = {
           ClockWithPills(now, lang, arabic, h24, true, adjustment, sunrise.takeIf { position == "clock" }, jumua.takeIf { position == "clock" }, tomorrow, shortPanel = split || phoneTimer,
@@ -654,7 +655,7 @@ private fun CompactBoard(now: Long, lang: String, arabic: Boolean, h24: Boolean,
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = if (spaciousPortrait) viewportHeight else 0.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = if (spaciousPortrait) Arrangement.SpaceEvenly else Arrangement.Top) {
-        BoardHeader(mosque, now, lang, arabic, true, if (spaciousPortrait && maxWidth >= 720.dp) 24 else if (eventColumns > 1) 20 else 18)
+        BoardHeader(mosque, now, lang, arabic, true, defaultDateSize)
         if (headerClock) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (Settings.bool("showClock")) {
